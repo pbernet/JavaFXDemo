@@ -28,7 +28,7 @@ public class HttpStatusController {
         sendButton.setDisable(true);
         logArea.clear();
         String statusCode = statusField.getText();
-        httpService.setUrl("http://httpstat.us/" + statusCode);
+        httpService.setUrl("https://httpbingo.org/status/" + statusCode);
         httpService.restart();
     }
 

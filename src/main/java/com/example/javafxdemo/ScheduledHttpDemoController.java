@@ -42,7 +42,8 @@ public class ScheduledHttpDemoController {
 
     @FXML
     private void initialize() {
-        urlField.setText("http://httpstat.us/random/200,201,500-504");
+
+        urlField.setText("https://httpbingo.org/status/404");
         intervalField.setText("10");
         historyListView.setItems(historyItems);
 

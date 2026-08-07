@@ -2,6 +2,7 @@ module com.example.javafxdemo {
     requires javafx.controls;
     requires javafx.fxml;
     requires java.net.http;
+    requires jdk.httpserver;
 
 
     opens com.example.javafxdemo to javafx.fxml;
