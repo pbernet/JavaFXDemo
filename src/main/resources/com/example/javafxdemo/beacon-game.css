@@ -1,0 +1,23 @@
+.signal-module,
+.signal-bay {
+    -fx-padding: 6 10;
+    -fx-border-color: #8a94a6;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+
+.signal-module {
+    -fx-background-color: #e8f0ff;
+    -fx-cursor: hand;
+}
+
+.signal-bay {
+    -fx-background-color: #f3f4f6;
+    -fx-border-style: dashed;
+}
+
+.signal-bay.drag-over {
+    -fx-background-color: #dff7df;
+    -fx-border-color: #278c3f;
+    -fx-border-width: 2;
+}

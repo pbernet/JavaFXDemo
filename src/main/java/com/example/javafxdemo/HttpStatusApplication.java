@@ -7,9 +7,6 @@ import javafx.scene.Scene;
 import javafx.stage.Stage;
 
 public class HttpStatusApplication extends Application {
-    // Instrumentation for local ad hoc testing
-    private FxAutomationBridge automationBridge;
-
     @Override
     public void start(Stage stage) throws Exception {
         FXMLLoader loader = new FXMLLoader(getClass().getResource("http-status.fxml"));
@@ -19,18 +16,6 @@ public class HttpStatusApplication extends Application {
         stage.setTitle("HTTP status with retry");
         stage.setScene(scene);
         stage.show();
-
-        if (getParameters().getUnnamed().contains("--automation")) {
-            automationBridge = FxAutomationBridge.start(loader.getNamespace());
-            System.out.println("AUTOMATION_URL=" + automationBridge.baseUrl());
-        }
-    }
-
-    @Override
-    public void stop() {
-        if (automationBridge != null) {
-            automationBridge.close();
-        }
     }
 
     public static void main(String[] args) {
