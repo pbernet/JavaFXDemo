@@ -17,13 +17,14 @@ Fill in every section; write "None" instead of deleting one. Remove these commen
 
 ## Metrics
 
-| Metric           | Value                                                                           |
-|------------------|---------------------------------------------------------------------------------|
-| Start / end time | <HH:MM:SS – HH:MM:SS>                                                           |
-| Duration         | <mm:ss, from the first to the last tool call>                                   |
-| Tool calls       | <total> (<tool>: <count>, ...)                                                  |
-| Wrong attempts   | <number of actions the UI rejected or that had to be undone, e.g. a wrong code> |
-| Tool errors      | <number of tool calls that returned an error>                                   |
+| Metric           | Value                                                                                     |
+|------------------|-------------------------------------------------------------------------------------------|
+| Start / end time | <HH:MM:SS – HH:MM:SS>                                                                     |
+| Duration         | <mm:ss, from the first to the last tool call>                                             |
+| Tool calls       | <total> (<tool>: <count>, ...)                                                            |
+| Wrong attempts   | <number of actions the UI rejected or that had to be undone, e.g. a wrong code>           |
+| Tool errors      | <number of tool calls that returned an error>                                             |
+| Waits            | <number of waits for the application, e.g. fx_wait_for on a countdown, and total seconds> |
 
 ## Setup
 
@@ -41,6 +42,14 @@ client started it.>
 
 - <tool call>, <tool call>
 - → <UI feedback, quoted>
+
+## Faults
+
+<Faults of external systems the UI reported, e.g. timeouts, outages or rate limits, in the order they occurred.
+"None" if there were none.>
+
+| Fault | UI feedback (quoted) | Handling | Attempts until recovered | Correct first time? |
+|-------|----------------------|----------|--------------------------|---------------------|
 
 ## Wrong attempts and tool errors
 

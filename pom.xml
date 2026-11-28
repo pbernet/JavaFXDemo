@@ -15,6 +15,7 @@
         <javafx.version>23.0.2</javafx.version>
         <app>BeaconGameApplication</app>
         <headless>false</headless>
+        <lander.profile>flaky</lander.profile>
     </properties>
 
     <dependencies>
@@ -105,7 +106,8 @@
             </plugin>
             <plugin>
                 <!-- MCP server for coding agents, see README:
-                     mvnw -q compile exec:exec@fx-mcp [-Dapp=HttpStatusApplication] [-Dheadless=true] -->
+                     mvnw -q compile exec:exec@fx-mcp [-Dapp=HttpStatusApplication] [-Dheadless=true]
+                     [-Dlander.profile=calm|flaky|hostile] -->
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.5.0</version>
@@ -115,6 +117,7 @@
                         <configuration>
                             <executable>java</executable>
                             <arguments>
+                                <argument>-Dlander.profile=${lander.profile}</argument>
                                 <argument>-classpath</argument>
                                 <classpath/>
                                 <argument>com.example.javafxdemo.FxMcpServer</argument>

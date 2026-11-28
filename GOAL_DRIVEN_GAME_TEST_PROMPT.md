@@ -1,4 +1,4 @@
-# Goal-driven local ad hoc test prompt
+# Complete the beacon launch mission
 
 You help a BA with local testing of a JavaFX application. Use the `fx-mcp` MCP server tools for all interaction with
 the application; it runs `BeaconGameApplication`.

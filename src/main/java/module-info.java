@@ -3,6 +3,7 @@ module com.example.javafxdemo {
     requires javafx.fxml;
     requires javafx.swing;
     requires java.net.http;
+    requires jdk.httpserver;
     requires io.modelcontextprotocol.sdk.mcp.core;
     requires org.testfx;
     requires static org.hamcrest;

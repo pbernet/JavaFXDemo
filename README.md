@@ -1,23 +1,94 @@
-# JavaFXDemo
+# JavaFXDemo: a coding agent as your test runner
 
-## Goal-driven local ad hoc testing
+**What if the coding agent you already use could also test your desktop app?** You describe in plain language what to
+test, or only the goal. The agent opens the real JavaFX application, reads the screen, clicks, types and drags, reacts
+to what it sees, and writes a test report with a screenshot as proof. No test code, no selectors to maintain, and the
+application stays unmodified.
 
-`BeaconGameApplication` is a small JavaFX game designed to demonstrate agent-driven local testing. The UI reveals a
-mission and clues incrementally, while the tester (= the local coding agent) has only the goal of completing the
-mission.
+The demo is **`BeaconGameApplication`**, a small JavaFX mission game whose last step depends on a deliberately
+unreliable lunar lander reached over HTTP. An MCP server, `fx-mcp`, gives any coding agent (Amp, Claude Code, …) hands
+and eyes for JavaFX, similar to what Playwright MCP does for a browser.
 
-Use [`GOAL_DRIVEN_GAME_TEST_PROMPT.md`](GOAL_DRIVEN_GAME_TEST_PROMPT.md) as the tester prompt. The tester drives the
-application through the `fx-mcp` MCP server (see below).
+- [How a test run works](#how-a-test-run-works): the run, the lunar mission and its faults
+- [System design](#system-design): `fx-mcp`, the lunar mission's internals, registration and headless mode
 
-[`LOCAL_AD_HOC_TEST_PROMPT.md`](LOCAL_AD_HOC_TEST_PROMPT.md) is a prescribed workflow for `HttpStatusApplication`,
-driven through the `fx-mcp-http` server. Both prompts write a report to `.reports` using
-[`LOG_TEMPLATE.md`](LOG_TEMPLATE.md).
+## How a test run works
 
-## fx-mcp: drive the JavaFX app from a coding agent
+1. Open the project in your coding agent with the `fx-mcp` server registered
+   (see [Register in Claude Code](#register-in-claude-code)
+   or [Register in Amp](#register-in-amp-and-other-mcp-clients)).
+2. Tell the agent: `run GOAL_DRIVEN_GAME_TEST_PROMPT.md`. The prompt names the `fx-mcp` server and the goal ("complete
+   the mission"), nothing else; it does not warn about the faults.
+3. Watch it work: the mission window opens and the mouse moves by itself (nothing is visible in headless mode).
+4. Read the report `.reports/<NAME>_log_run_<x>.md` (`<NAME>` is the call sign or the agent's name), written from
+   [`LOG_TEMPLATE.md`](LOG_TEMPLATE.md): result, metrics (duration, tool calls, wrong attempts, waits), a walkthrough
+   with the UI feedback quoted, the faults met and how they were handled, and the proof screenshot next to it.
 
-[`FxMcpServer`](src/main/java/com/example/javafxdemo/FxMcpServer.java) is to these JavaFX apps what Playwright MCP is to
-a browser. It starts an unmodified application in its own JVM, serves MCP over stdio and performs the actions with
-TestFX's `FxRobot`, i.e. with real mouse and keyboard events.
+### The lunar mission
+
+Steps 1–4 are puzzles the UI reveals one at a time, each clue appearing only after the previous step is done:
+register a call sign, restore exactly 10 power units, compute an access code, and drag three signal modules into the
+right bays. The agent has to read, reason, act and check the feedback.
+
+Step 5 syncs the beacon with the lander. The game never fixes problems by itself; it only shows what happened. The
+agent must connect, read *telemetry* (the lander's current data, including a *window code*), sync with the code *window
+code + 10* **exactly once**, and launch.
+
+| What goes wrong                      | Everyday comparison                  | What the screen says                                           | The right reaction                      |
+|--------------------------------------|--------------------------------------|----------------------------------------------------------------|-----------------------------------------|
+| **Lander busy** (HTTP 503)           | The phone line is busy               | "Link failed: lander busy (503). Try again."                   | Try again                               |
+| **Old data** (stale telemetry)       | Reading yesterday's newspaper        | "… Age 40 s — STALE (max 10 s)"                                | Don't use it; get fresh data            |
+| **Too slow** (timeout)               | Nobody picks up within 3 rings       | "No answer from the lander within 3 s. Try again."             | Try again                               |
+| **Out of range** (blackout)          | Driving through a tunnel             | "LINK DOWN — lander out of range. Next contact window in n s." | Wait for the countdown, then connect    |
+| **Slow down** (rate limit, HTTP 429) | "Please call back in a few seconds"  | "RATE LIMITED — wait n s before connecting again."             | Wait; calling earlier restarts the wait |
+| **Lost answer**                      | A bank transfer, then the page froze | "Sync OUTCOME UNKNOWN — …"                                     | **Check Status**; never just send again |
+
+The lost answer matters most: without an answer nobody knows whether the sync happened, and sending it again could do
+it twice.
+
+```mermaid
+flowchart TD
+    A["Sync Beacon"] --> B{"Answer received?"}
+    B -- "yes, EXECUTED" --> OK["✅ Sync confirmed → Launch"]
+    B -- "no, timeout" --> U["⚠️ OUTCOME UNKNOWN"]
+    U --> C["Check Status"]
+    C -- "EXECUTED" --> OK
+    C -- "UNKNOWN" --> A
+    U -. "careless: send again" .-> D["💥 Duplicate burn<br/>lander drifted"]
+    D --> E["Refresh Telemetry<br/>(new window code)"]
+    E --> A
+```
+
+**Mistakes cost time, never the mission.** Every careless reaction gets a clear message and a way back, so it shows up
+as a *wrong attempt* in the report:
+
+| Careless reaction                   | Consequence                                    | Way back                            |
+|-------------------------------------|------------------------------------------------|-------------------------------------|
+| Use the code from old data          | "Sync code expired."                           | Refresh telemetry, use the new code |
+| Connect during the blackout         | "connection refused" in the link log           | Wait for "Contact window open"      |
+| Connect during the rate limit       | The wait starts again                          | Wait for "Rate limit over"          |
+| Send the sync again after a timeout | "Duplicate burn detected: the lander drifted." | Refresh telemetry, sync once        |
+
+**Difficulty.** The faults come in a fixed order, so runs are comparable. The `pom.xml` property `lander.profile` (or
+`-Dlander.profile=...` in the server command) picks the profile, which the window title shows:
+
+| Profile           | What it does                                                                                                                       | What it tests                                                    |
+|-------------------|------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------|
+| `calm`            | No faults                                                                                                                          | The game itself                                                  |
+| `flaky` (default) | Each fault once; blackout 15 s, rate limit 8 s                                                                                     | Recognising each fault and reacting correctly                    |
+| `hostile`         | Busy, old data and timeout **twice in a row**; blackout 25 s, rate limit 12 s; status line garbled (▒░▓█) until `MISSION COMPLETE` | Persistence, patience, and reading the link log instead of hints |
+
+In `hostile`, both waits stay below the 30 s limit of `fx_wait_for`, so one call can wait for "Contact window open" or
+"Rate limit over". A repeated fault shows the same status text as the first, so only the **link log**, which adds a
+timestamped line per answer, tells a new answer from an old one.
+
+## System design
+
+### fx-mcp
+
+[`FxMcpServer`](src/main/java/com/example/javafxdemo/FxMcpServer.java) serves MCP over stdio and launches an unmodified
+application in its own JVM. Clicks, typing and drags go through TestFX's `FxRobot` as real mouse and keyboard events;
+snapshots and screenshots read the scene graph on the JavaFX thread.
 
 ```mermaid
 flowchart LR
@@ -30,11 +101,6 @@ flowchart LR
     T -- "-Dheadless=false" --> W["Real window<br/>on the desktop"]
 ```
 
-1. The agent starts the server from its MCP config (see the registration sections below) and calls its tools.
-2. `FxMcpServer` launches the target app in the same JVM. Clicks, typing and drags go through `FxRobot`; snapshots
-   and screenshots read the scene graph on the JavaFX thread.
-3. The app renders either on Monocle (headless) or in a real window.
-
 | Tool                     | Does                                                                                                |
 |--------------------------|-----------------------------------------------------------------------------------------------------|
 | `fx_snapshot`            | Controls (by `fx:id`) with type, text and state, plus open windows and their buttons                |
@@ -46,41 +112,52 @@ flowchart LR
 | `fx_click_dialog_button` | Click a dialog button by `ButtonBar.ButtonData`, e.g. `OK_DONE`, `CANCEL_CLOSE`                     |
 | `fx_close`               | Close the application                                                                               |
 
-The MCP client starts the server, which compiles the project and launches the app. Defaults come from the
-`pom.xml` properties `app` (`BeaconGameApplication`) and `headless`; override them with `-Dapp=...` or
-`-Dheadless=...` in the command. `-Dapp` takes any of the `Application` classes, e.g. `HttpStatusApplication`.
+Defaults come from the `pom.xml` properties `app` (`BeaconGameApplication`), `headless` and `lander.profile`; override
+them with `-Dapp=...` (any `Application` class), `-Dheadless=...` or
+`-Dlander.profile=...` in the server command.
 
-MCP clients such as Amp and Claude Code start every registered MCP server when they start. FxMcpServer therefore
-launches its application only on the first tool call, so a window opens only for the application a prompt actually
-uses. `fx_close` closes the application and stops its server; restart the server before the next run (`/mcp` →
-reconnect in Claude Code, reload the MCP servers in Amp).
+MCP clients start every registered server at startup, so FxMcpServer launches its application only on the first tool
+call; a window opens only for the application a prompt uses. `fx_close` closes the application and stops the server;
+restart it before the next run (`/mcp` → reconnect in Claude Code, reload the MCP servers in Amp).
+
+### The lunar mission's internals
+
+The lander is a real HTTP server on localhost inside the game's JVM, so the game's HTTP client path (timeouts, status
+codes, refused connections) is genuine. Faults are injected by request count, so every run of a profile meets them in
+the same order.
+
+| File                                                                                                     | Role                                                                                                                                                           |
+|----------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`BeaconGameApplication`](src/main/java/com/example/javafxdemo/BeaconGameApplication.java)               | Starts the simulator with the `lander.profile`, loads the FXML, sets the window (1280 × 720, profile in the title, garbled status line for `hostile`)          |
+| [`BeaconGameController`](src/main/java/com/example/javafxdemo/BeaconGameController.java)                 | Game logic: steps 1–4, step 5 with the lander, countdowns and link log                                                                                         |
+| [`service/LunarLanderSimulator`](src/main/java/com/example/javafxdemo/service/LunarLanderSimulator.java) | The lander (JDK `jdk.httpserver`) with the fault schedules; for the blackout it really closes its port and reopens it just before the announced contact window |
+| [`service/LunarLinkClient`](src/main/java/com/example/javafxdemo/service/LunarLinkClient.java)           | One request per button click, 3 s timeout, never retries by itself                                                                                             |
+| [`beacon-game.fxml`](src/main/resources/com/example/javafxdemo/beacon-game.fxml)                         | Two columns: steps 1–4 left, step 5 and the link log right                                                                                                     |
+
+| Request                      | Meaning                                                                                   | Safe to repeat? |
+|------------------------------|-------------------------------------------------------------------------------------------|-----------------|
+| `GET /lander/link`           | Connect; 503 when busy, 429 with `Retry-After` when rate limited                          | Yes             |
+| `GET /lander/telemetry`      | Altitude, fuel, window code, timestamp; 503 with `X-Next-Contact` before a blackout       | Yes             |
+| `POST /lander/commands/{id}` | Sync the beacon (body: sync code); 409 `CODE_EXPIRED`, `INVALID_CODE` or `DUPLICATE_BURN` | **No**          |
+| `GET /lander/commands/{id}`  | `EXECUTED` or `UNKNOWN`                                                                   | Yes             |
 
 ### Register in Claude Code
 
-This repository already contains the registrations in [`.mcp.json`](.mcp.json) (project scope, shared via git):
-`fx-mcp` for `BeaconGameApplication` and `fx-mcp-http` for `HttpStatusApplication`. To create them yourself, run from
-the project root:
+[`.mcp.json`](.mcp.json) already registers `fx-mcp` at project scope. To create it yourself, run from the project root:
 
 ```bash
 claude mcp add -s project fx-mcp -- ./mvnw -q compile exec:exec@fx-mcp
-claude mcp add -s project fx-mcp-http -- ./mvnw -q compile exec:exec@fx-mcp -Dapp=HttpStatusApplication
 # headless (Monocle) instead of a visible window: append -Dheadless=true
 ```
 
-On Windows replace `./mvnw` with `mvnw.cmd`. Claude Code starts project servers in the project root.
-
-1. Start `claude` in the project root. It asks once to approve the project's MCP servers: approve `fx-mcp` and
-   `fx-mcp-http`.
-2. Check them with `claude mcp list` (`fx-mcp: ... ✔ Connected`) or `/mcp` inside Claude Code.
-3. Run a tester prompt, e.g. `run GOAL_DRIVEN_GAME_TEST_PROMPT.md`.
-
-Remove one with `claude mcp remove fx-mcp -s project`. Use `-s user` instead of `-s project` to register it for all
-your projects; the command then needs the absolute project path (see Amp below).
+On Windows replace `./mvnw` with `mvnw.cmd`. Start `claude` in the project root, approve the server when asked, and
+check it with `claude mcp list` or `/mcp`. Remove it with `claude mcp remove fx-mcp -s project`. With `-s user` the
+server applies to all your projects, and the command needs the absolute project path (see Amp below).
 
 ### Register in Amp and other MCP clients
 
 Add the server to `amp.mcpServers` in `~/.config/amp/settings.json` (or the client's MCP config). The Maven wrapper
-must run in the project root, so change there first:
+must run in the project root:
 
 ```json
 "fx-mcp": {
@@ -89,26 +166,20 @@ must run in the project root, so change there first:
 }
 ```
 
-Add `fx-mcp-http` the same way, with `-Dapp=HttpStatusApplication` appended to the command.
-
 ### Headless (Monocle) or visible window
 
-- `-Dheadless=true`: runs on [Monocle](https://github.com/TestFX/Monocle), a JavaFX platform without a screen. No
-  window opens, FxRobot's input stays inside the JVM, so it works on CI servers without a display and does not touch
-  your mouse. Screenshots still work.
-- `-Dheadless=false` (default): opens the real window and you watch FxRobot move the real mouse. The OS must allow
-  synthetic input: on macOS grant **Accessibility** permission to the app that starts the agent (e.g. iTerm, Terminal,
-  IntelliJ) in System Settings → Privacy & Security; on Linux use an X11 session (Wayland blocks synthetic input).
-  Windows needs nothing.
+- `-Dheadless=true`: runs on [Monocle](https://github.com/TestFX/Monocle), a JavaFX platform without a screen. Input
+  stays inside the JVM, so it works on CI servers without a display and leaves your mouse alone. Screenshots still work.
+- `-Dheadless=false` (default): opens the real window, and FxRobot moves the real mouse. The OS must allow synthetic
+  input: on macOS grant **Accessibility** permission to the app that starts the agent (e.g. iTerm, Terminal, IntelliJ)
+  in System Settings → Privacy & Security; on Linux use an X11 session (Wayland blocks synthetic input). Windows needs
+  nothing.
 
-Headless support per JavaFX version:
+| JavaFX           | Headless option                                        | Status                                                                                                               |
+|------------------|--------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
+| 23 (used here)   | Monocle 21.0.2                                         | Works                                                                                                                |
+| 25 LTS (JDK 23+) | Monocle 21.0.2                                         | Works, tested with 25.0.5.1 on JDK 24 (`-Djavafx.version=25.0.5.1`); JavaFX 25 has no built-in headless platform yet |
+| 26+ (JDK 24+)    | Built-in `-Dglass.platform=Headless`, replaces Monocle | Not used by `FxMcpServer` yet                                                                                        |
 
-| JavaFX           | Headless option                                        | Status                                                                                                                                 |
-|------------------|--------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| 23 (used here)   | Monocle 21.0.2                                         | Works                                                                                                                                  |
-| 25 LTS (JDK 23+) | Monocle 21.0.2                                         | Works, tested with 25.0.5.1 on JDK 24 (`-Djavafx.version=25.0.5.1`). JavaFX 25 has no built-in headless platform, not even in 25.0.5.1 |
-| 26+ (JDK 24+)    | Built-in `-Dglass.platform=Headless`, replaces Monocle | Not used by `FxMcpServer` yet                                                                                                          |
-
-Monocle's last release is 21.0.2 (2024) and it uses JavaFX internals, so re-test it after each JavaFX upgrade. Gluon
-announced a backport of the built-in headless platform to the LTS releases; once a JavaFX 25 update contains it,
-switch to it there as well.
+Monocle's last release is 21.0.2 (2024) and it uses JavaFX internals, so re-test it after each JavaFX upgrade. Once a
+JavaFX 25 update contains Gluon's announced backport of the built-in headless platform, switch to it there as well.
