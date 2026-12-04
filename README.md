@@ -33,7 +33,7 @@ right bays. The agent has to read, reason, act and check the feedback.
 
 Step 5 syncs the beacon with the lander. The game never fixes problems by itself; it only shows what happened. The
 agent must connect, read *telemetry* (the lander's current data, including a *window code*), sync with the code *window
-code + 10* **exactly once**, and launch.
+code + 10* **exactly once**, enter today's date as the launch date, and launch.
 
 | What goes wrong                      | Everyday comparison                  | What the screen says                                           | The right reaction                      |
 |--------------------------------------|--------------------------------------|----------------------------------------------------------------|-----------------------------------------|
@@ -66,6 +66,7 @@ as a *wrong attempt* in the report:
 | Careless reaction                   | Consequence                                    | Way back                            |
 |-------------------------------------|------------------------------------------------|-------------------------------------|
 | Use the code from old data          | "Sync code expired."                           | Refresh telemetry, use the new code |
+| Enter another day as launch date    | "Launch date is in the past." (or future)      | Enter today's date                  |
 | Connect during the blackout         | "connection refused" in the link log           | Wait for "Contact window open"      |
 | Connect during the rate limit       | The wait starts again                          | Wait for "Rate limit over"          |
 | Send the sync again after a timeout | "Duplicate burn detected: the lander drifted." | Refresh telemetry, sync once        |
@@ -82,6 +83,10 @@ as a *wrong attempt* in the report:
 In `hostile`, both waits stay below the 30 s limit of `fx_wait_for`, so one call can wait for "Contact window open" or
 "Rate limit over". A repeated fault shows the same status text as the first, so only the **link log**, which adds a
 timestamped line per answer, tells a new answer from an old one.
+
+**Seed.** The window codes come from a seed, which the window title shows (`… - profile: flaky - seed: 54405`). The
+`pom.xml` property `lander.seed` is empty by default, so every run gets new codes; `-Dlander.seed=54405` in the server
+command repeats that run's codes, e.g. to debug or compare runs. The date and time always come from the clock.
 
 ## System design
 
@@ -102,20 +107,21 @@ flowchart LR
     T -- "-Dheadless=false" --> W["Real window<br/>on the desktop"]
 ```
 
-| Tool                     | Does                                                                                                |
-|--------------------------|-----------------------------------------------------------------------------------------------------|
-| `fx_snapshot`            | Controls (by `fx:id`) with type, text and state, plus open windows and their buttons                |
-| `fx_wait_for`            | Wait up to 30 s until a text appears in a control, window title or dialog, then return the snapshot |
-| `fx_screenshot`          | PNG of the most recently opened window, e.g. an open dialog                                         |
-| `fx_click`               | Click a control                                                                                     |
-| `fx_set_text`            | Replace the text of a text field by typing                                                          |
-| `fx_drag`                | Drag a control and drop it on another                                                               |
-| `fx_click_dialog_button` | Click a dialog button by `ButtonBar.ButtonData`, e.g. `OK_DONE`, `CANCEL_CLOSE`                     |
-| `fx_close`               | Close the application                                                                               |
+| Tool                     | Does                                                                                                                                           |
+|--------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
+| `fx_snapshot`            | Controls (by `fx:id`) with type, text, state and the style classes the application added (e.g. `invalid`), plus open windows and their buttons |
+| `fx_wait_for`            | Wait up to 30 s until a text appears in a control, window title or dialog, then return the snapshot                                            |
+| `fx_wait_for_style`      | Wait up to 30 s until a control or its graphic has a style class, e.g. `invalid` or `success-tick`                                             |
+| `fx_screenshot`          | PNG of the most recently opened window, e.g. an open dialog                                                                                    |
+| `fx_click`               | Click a control                                                                                                                                |
+| `fx_set_text`            | Replace the text of a text field by typing                                                                                                     |
+| `fx_drag`                | Drag a control and drop it on another                                                                                                          |
+| `fx_click_dialog_button` | Click a dialog button by `ButtonBar.ButtonData`, e.g. `OK_DONE`, `CANCEL_CLOSE`                                                                |
+| `fx_close`               | Close the application                                                                                                                          |
 
-Defaults come from the `pom.xml` properties `app` (`BeaconGameApplication`), `headless` and `lander.profile`; override
-them with `-Dapp=...` (any `Application` class), `-Dheadless=...` or
-`-Dlander.profile=...` in the server command.
+Defaults come from the `pom.xml` properties `app` (`BeaconGameApplication`), `headless`, `lander.profile` and
+`lander.seed`; override them with `-Dapp=...` (any `Application` class), `-Dheadless=...`, `-Dlander.profile=...` or
+`-Dlander.seed=...` in the server command.
 
 MCP clients start every registered server at startup, so FxMcpServer launches its application only on the first tool
 call; a window opens only for the application a prompt uses. `fx_close` closes the application and stops the server;
@@ -125,15 +131,15 @@ restart it before the next run (`/mcp` → reconnect in Claude Code, reload the 
 
 The lander is a real HTTP server on localhost inside the game's JVM, so the game's HTTP client path (timeouts, status
 codes, refused connections) is genuine. Faults are injected by request count, so every run of a profile meets them in
-the same order.
+the same order; the window codes come from the seed.
 
-| File                                                                                                     | Role                                                                                                                                                           |
-|----------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`BeaconGameApplication`](src/main/java/com/example/javafxdemo/BeaconGameApplication.java)               | Starts the simulator with the `lander.profile`, loads the FXML, sets the window (1280 × 720, profile in the title, garbled status line for `hostile`)          |
-| [`BeaconGameController`](src/main/java/com/example/javafxdemo/BeaconGameController.java)                 | Game logic: steps 1–4, step 5 with the lander, countdowns and link log                                                                                         |
-| [`service/LunarLanderSimulator`](src/main/java/com/example/javafxdemo/service/LunarLanderSimulator.java) | The lander (JDK `jdk.httpserver`) with the fault schedules; for the blackout it really closes its port and reopens it just before the announced contact window |
-| [`service/LunarLinkClient`](src/main/java/com/example/javafxdemo/service/LunarLinkClient.java)           | One request per button click, 3 s timeout, never retries by itself                                                                                             |
-| [`beacon-game.fxml`](src/main/resources/com/example/javafxdemo/beacon-game.fxml)                         | Two columns: steps 1–4 left, step 5 and the link log right                                                                                                     |
+| File                                                                                                     | Role                                                                                                                                                                                   |
+|----------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`BeaconGameApplication`](src/main/java/com/example/javafxdemo/BeaconGameApplication.java)               | Starts the simulator with the `lander.profile` and `lander.seed`, loads the FXML, sets the window (1280 × 720, profile and seed in the title, garbled status line for `hostile`)       |
+| [`BeaconGameController`](src/main/java/com/example/javafxdemo/BeaconGameController.java)                 | Game logic: steps 1–4, step 5 with the lander, countdowns and link log, launch date check                                                                                              |
+| [`service/LunarLanderSimulator`](src/main/java/com/example/javafxdemo/service/LunarLanderSimulator.java) | The lander (JDK `jdk.httpserver`) with the fault schedules and random window codes; for the blackout it really closes its port and reopens it just before the announced contact window |
+| [`service/LunarLinkClient`](src/main/java/com/example/javafxdemo/service/LunarLinkClient.java)           | One request per button click, 3 s timeout, never retries by itself                                                                                                                     |
+| [`beacon-game.fxml`](src/main/resources/com/example/javafxdemo/beacon-game.fxml)                         | Two columns: steps 1–4 left, step 5 and the link log right                                                                                                                             |
 
 | Request                      | Meaning                                                                                   | Safe to repeat? |
 |------------------------------|-------------------------------------------------------------------------------------------|-----------------|

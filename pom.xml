@@ -16,6 +16,8 @@
         <app>BeaconGameApplication</app>
         <headless>false</headless>
         <lander.profile>flaky</lander.profile>
+        <!-- empty: random window codes; a number repeats the window codes of that run (the window title shows it) -->
+        <lander.seed></lander.seed>
     </properties>
 
     <dependencies>
@@ -107,7 +109,7 @@
             <plugin>
                 <!-- MCP server for coding agents, see README:
                      mvnw -q compile exec:exec@fx-mcp [-Dapp=BeaconGameApplication] [-Dheadless=true]
-                     [-Dlander.profile=calm|flaky|hostile] -->
+                     [-Dlander.profile=calm|flaky|hostile] [-Dlander.seed=<number>] -->
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.8.0</version>
@@ -118,6 +120,7 @@
                             <executable>java</executable>
                             <arguments>
                                 <argument>-Dlander.profile=${lander.profile}</argument>
+                                <argument>-Dlander.seed=${lander.seed}</argument>
                                 <argument>--module-path</argument>
                                 <modulepath/>
                                 <!-- the MCP SDK's dependencies (such as slf4j) and Monocle are not required by

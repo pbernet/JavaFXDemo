@@ -8,15 +8,14 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * The "external" lunar lander system: a real HTTP server on localhost that injects faults on a fixed schedule, so
  * every run of a profile meets the same faults in the same order. Every fault can be recovered from the client.
+ * The window codes are random, so every run needs other sync codes, unless it repeats a seed.
  * <pre>
  * GET  /lander/link            handshake
  * GET  /lander/telemetry       altitude, fuel, window code, timestamp
@@ -27,8 +26,6 @@ import java.util.concurrent.Executors;
 public class LunarLanderSimulator {
     public static final String LANDER_ID = "EAGLE-7";
     private static final int HANDOVER_OFFSET = 10; // the beacon's target power
-    private static final int STALE_WINDOW_CODE = 6158;
-    private static final int[] WINDOW_CODES = {7341, 8026, 5719, 6483, 9152};
     private static final long SLOW_ANSWER_MILLIS = 5000; // longer than the client's 3 s timeout
 
     /**
@@ -68,6 +65,9 @@ public class LunarLanderSimulator {
     }
 
     private final Profile profile;
+    // Random per run, like a booking number from a real backend: a window code for each epoch, and the stale one
+    private final int[] windowCodes;
+    private final int staleWindowCode;
     private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "lunar-lander");
         thread.setDaemon(true);
@@ -86,8 +86,14 @@ public class LunarLanderSimulator {
     private int epoch;
     private final Set<String> executedCommands = new HashSet<>();
 
-    public LunarLanderSimulator(Profile profile) {
+    /**
+     * @param seed the same seed gives the same window codes, e.g. to repeat a run
+     */
+    public LunarLanderSimulator(Profile profile, long seed) {
         this.profile = profile;
+        int[] codes = new Random(seed).ints(1000, 10000).distinct().limit(6).toArray();
+        staleWindowCode = codes[0];
+        windowCodes = Arrays.copyOfRange(codes, 1, codes.length);
     }
 
     public URI start() throws IOException {
@@ -149,10 +155,10 @@ public class LunarLanderSimulator {
         telemetryRequests++;
         long now = System.currentTimeMillis();
         if (telemetryRequests <= profile.staleTelemetry) {
-            return telemetry(now - 40_000, 1350, 64, STALE_WINDOW_CODE, 0);
+            return telemetry(now - 40_000, 1350, 64, staleWindowCode, 0);
         }
         if (telemetryRequests <= profile.staleTelemetry + profile.slowTelemetry) {
-            return telemetry(now, altitude(), fuel(), WINDOW_CODES[epoch], SLOW_ANSWER_MILLIS);
+            return telemetry(now, altitude(), fuel(), windowCodes[epoch], SLOW_ANSWER_MILLIS);
         }
         if (profile.blackoutSeconds > 0 && !blackoutDone) {
             blackoutDone = true;
@@ -161,7 +167,7 @@ public class LunarLanderSimulator {
             return new Response(503, "{\"error\":\"LOSS_OF_SIGNAL\"}",
                     Map.of("X-Next-Contact", Integer.toString(profile.blackoutSeconds)), 0);
         }
-        return telemetry(now, altitude(), fuel(), WINDOW_CODES[epoch], 0);
+        return telemetry(now, altitude(), fuel(), windowCodes[epoch], 0);
     }
 
     private Response telemetry(long timestamp, int altitude, int fuel, int windowCode, long delayMillis) {
@@ -199,14 +205,14 @@ public class LunarLanderSimulator {
         }
 
         String code = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).trim();
-        if (!code.equals(Integer.toString(WINDOW_CODES[epoch] + HANDOVER_OFFSET))) {
+        if (!code.equals(Integer.toString(windowCodes[epoch] + HANDOVER_OFFSET))) {
             return new Response(409, "{\"error\":\"" + (isExpired(code) ? "CODE_EXPIRED" : "INVALID_CODE") + "\"}");
         }
         if (handedOver) {
             // a second burn pushes the lander out of its window: it needs a new window code
             handedOver = false;
             executedCommands.clear();
-            epoch = Math.min(epoch + 1, WINDOW_CODES.length - 1);
+            epoch = Math.min(epoch + 1, windowCodes.length - 1);
             return new Response(409, "{\"error\":\"DUPLICATE_BURN\"}");
         }
         handedOver = true;
@@ -220,11 +226,11 @@ public class LunarLanderSimulator {
     }
 
     private boolean isExpired(String code) {
-        if (code.equals(Integer.toString(STALE_WINDOW_CODE + HANDOVER_OFFSET))) {
+        if (code.equals(Integer.toString(staleWindowCode + HANDOVER_OFFSET))) {
             return true;
         }
         for (int old = 0; old < epoch; old++) {
-            if (code.equals(Integer.toString(WINDOW_CODES[old] + HANDOVER_OFFSET))) {
+            if (code.equals(Integer.toString(windowCodes[old] + HANDOVER_OFFSET))) {
                 return true;
             }
         }

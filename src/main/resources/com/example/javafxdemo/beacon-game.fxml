@@ -78,6 +78,8 @@
                         onAction="#refreshTelemetry"/>
                 <Label fx:id="telemetryLabel" text="No telemetry." wrapText="true"/>
             </HBox>
+            <Label fx:id="syncCodeClueLabel" text="Sync code clue locked until the signal modules are aligned."
+                   wrapText="true"/>
             <HBox spacing="8">
                 <TextField fx:id="dockingCodeField" promptText="Sync code" disable="true" HBox.hgrow="ALWAYS"/>
                 <Button fx:id="handoverButton" text="Sync Beacon" disable="true" onAction="#handover"/>
@@ -89,8 +91,12 @@
         </VBox>
     </HBox>
 
-    <Button fx:id="launchButton" text="Launch Beacon" disable="true" onAction="#launchBeacon"
-            maxWidth="Infinity"/>
+    <HBox spacing="8" alignment="CENTER_LEFT">
+        <Label fx:id="launchClueLabel" text="Launch locked until the beacon is synced." wrapText="true"/>
+        <TextField fx:id="launchDateField" promptText="dd.MM.yyyy" disable="true" prefWidth="140"/>
+        <Button fx:id="launchButton" text="Launch Beacon" disable="true" onAction="#launchBeacon"
+                maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+    </HBox>
     <HBox spacing="16" alignment="CENTER_LEFT">
         <Label fx:id="missionStatusLabel" text="Enter a call sign to begin." wrapText="true" maxWidth="Infinity"
                HBox.hgrow="ALWAYS" style="-fx-font-weight: bold; -fx-font-size: 14;"/>

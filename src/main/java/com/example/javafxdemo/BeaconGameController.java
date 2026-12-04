@@ -10,12 +10,17 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.shape.SVGPath;
 import javafx.util.Duration;
 
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.Set;
@@ -31,6 +36,8 @@ import java.util.function.IntFunction;
 public class BeaconGameController {
     private static final int POWER_TARGET = 10;
     private static final long MAX_TELEMETRY_AGE_SECONDS = 10;
+    private static final DateTimeFormatter LAUNCH_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
 
     @FXML
     private TextField callSignField;
@@ -56,6 +63,10 @@ public class BeaconGameController {
     private TextField accessCodeField;
     @FXML
     private Button verifyCodeButton;
+    @FXML
+    private Label launchClueLabel;
+    @FXML
+    private TextField launchDateField;
     @FXML
     private Button launchButton;
     @FXML
@@ -86,6 +97,8 @@ public class BeaconGameController {
     @FXML
     private Label telemetryLabel;
     @FXML
+    private Label syncCodeClueLabel;
+    @FXML
     private TextField dockingCodeField;
     @FXML
     private Button handoverButton;
@@ -105,6 +118,7 @@ public class BeaconGameController {
     private Timeline countdown;
     private int countdownSeconds;
     private IntFunction<String> countdownText;
+    private boolean statusLineGarbled;
 
     void connectTo(URI landerUri) {
         lander = new LunarLinkClient(landerUri);
@@ -114,6 +128,7 @@ public class BeaconGameController {
      * Hostile profile: the status line shows only noise, so the link log is the only reliable feedback.
      */
     void garbleStatusLine() {
+        statusLineGarbled = true;
         missionStatusLabel.textProperty().addListener((observable, oldText, text) -> {
             if (!text.startsWith("MISSION COMPLETE") && text.chars().anyMatch(Character::isLetterOrDigit)) {
                 missionStatusLabel.setText(garble(text));
@@ -134,12 +149,13 @@ public class BeaconGameController {
      * All three modules are connected: Step 5 starts.
      */
     private void onAlignmentComplete() {
-        linkClueLabel.setText("Sync beacon with lunar lander before launch: establish a link, read fresh "
-                + "telemetry (at most " + MAX_TELEMETRY_AGE_SECONDS + " s old) and sync the beacon exactly once. "
-                + "Sync code = window code + target power.");
+        linkClueLabel.setText("Establish a link, read fresh telemetry (at most " + MAX_TELEMETRY_AGE_SECONDS + " s old) and "
+                + "sync the beacon exactly once.");
+        syncCodeClueLabel.setText("Sync code = window code + target power.");
         linkStatusLabel.setText("Link not established.");
         connectButton.setDisable(false);
         missionStatusLabel.setText("Signal aligned. Link the beacon to the lunar lander.");
+        tick(missionStatusLabel);
     }
 
     @FXML
@@ -151,9 +167,11 @@ public class BeaconGameController {
                 stopCountdown();
                 landerId = reply.field("lander");
                 linkStatusLabel.setText("LINK UP — lander " + landerId);
+                tick(linkStatusLabel);
                 refreshTelemetryButton.setDisable(false);
                 checkStatusButton.setDisable(unknownCommand == null);
                 missionStatusLabel.setText("Link established. Read fresh telemetry.");
+                tick(missionStatusLabel);
                 return;
             }
             connectButton.setDisable(false);
@@ -200,6 +218,9 @@ public class BeaconGameController {
             handoverButton.setDisable(false);
             missionStatusLabel.setText(stale ? "Telemetry is stale. Do not rely on its values."
                     : "Fresh telemetry received. Sync the beacon with the lander.");
+            if (!stale) {
+                tick(missionStatusLabel);
+            }
         }, error -> {
             refreshTelemetryButton.setDisable(false);
             linkProblem(error);
@@ -219,8 +240,10 @@ public class BeaconGameController {
                         return;
                     }
                     switch (reply.field("error")) {
-                        case "CODE_EXPIRED" -> missionStatusLabel.setText(
-                                "Sync code expired. Use the window code from fresh telemetry.");
+                        case "CODE_EXPIRED" -> {
+                            missionStatusLabel.setText("Sync code expired. Use the window code from fresh telemetry.");
+                            markInvalid(dockingCodeField);
+                        }
                         case "DUPLICATE_BURN" -> {
                             unknownCommand = null;
                             checkStatusButton.setDisable(true);
@@ -230,7 +253,10 @@ public class BeaconGameController {
                             missionStatusLabel.setText("Duplicate burn detected: the lander drifted. Re-sync "
                                     + "required — read fresh telemetry and sync the beacon again.");
                         }
-                        default -> missionStatusLabel.setText("Invalid sync code. Re-read the clue.");
+                        default -> {
+                            missionStatusLabel.setText("Invalid sync code. Re-read the clue.");
+                            markInvalid(dockingCodeField);
+                        }
                     }
                 }, error -> {
                     handoverButton.setDisable(false);
@@ -270,8 +296,12 @@ public class BeaconGameController {
         handoverButton.setDisable(true);
         checkStatusButton.setDisable(true);
         linkStatusLabel.setText("SYNC CONFIRMED — lander " + landerId);
+        tick(linkStatusLabel);
+        launchClueLabel.setText("The launch window is today: enter today's date (dd.MM.yyyy), then launch.");
+        launchDateField.setDisable(false);
         launchButton.setDisable(false);
-        missionStatusLabel.setText("Beacon synced with lander " + landerId + ". The beacon is ready to launch.");
+        missionStatusLabel.setText("Beacon synced with lander " + landerId + ". Enter the launch date and launch.");
+        tick(missionStatusLabel);
     }
 
     private void linkProblem(Throwable error) {
@@ -349,6 +379,13 @@ public class BeaconGameController {
 
     @FXML
     private void initialize() {
+        // a new text replaces the message: its tick goes, and an edited field loses its red mark
+        for (Label label : new Label[]{missionStatusLabel, alignmentStatusLabel, linkStatusLabel, launchClueLabel}) {
+            label.textProperty().addListener((observable, oldText, text) -> label.setGraphic(null));
+        }
+        for (TextField field : new TextField[]{callSignField, accessCodeField, dockingCodeField, launchDateField}) {
+            field.textProperty().addListener((observable, oldText, text) -> field.getStyleClass().remove("invalid"));
+        }
         DragDropSupport.configureDragSource(orionModule, "ORION");
         DragDropSupport.configureDragSource(pulseModule, "PULSE");
         DragDropSupport.configureDragSource(novaModule, "NOVA");
@@ -366,6 +403,7 @@ public class BeaconGameController {
         String enteredCallSign = callSignField.getText().trim();
         if (enteredCallSign.isEmpty()) {
             missionStatusLabel.setText("A call sign is required before the console can be used.");
+            markInvalid(callSignField);
             return;
         }
 
@@ -374,6 +412,7 @@ public class BeaconGameController {
         registerButton.setDisable(true);
         setPowerControlsDisabled(false);
         missionStatusLabel.setText("Operator registered. Restore the beacon to exactly 10 power units.");
+        tick(missionStatusLabel);
     }
 
     @FXML
@@ -414,18 +453,64 @@ public class BeaconGameController {
                     + "and the highest frequency to the rear.");
             alignmentStatusLabel.setText("Drag each signal module to the correct bay.");
             missionStatusLabel.setText("Access granted. Align all three signal modules.");
+            tick(missionStatusLabel);
         } else {
             missionStatusLabel.setText("Access denied. Re-read the clue and try again.");
+            markInvalid(accessCodeField);
         }
     }
 
     @FXML
     private void launchBeacon() {
         countInteraction();
+        LocalDate today = LocalDate.now();
+        LocalDate launchDate;
+        try {
+            launchDate = LocalDate.parse(launchDateField.getText().trim(), LAUNCH_DATE);
+        } catch (DateTimeParseException exception) {
+            launchClueLabel.setText("Launch date not understood: use the format dd.MM.yyyy.");
+            markInvalid(launchDateField);
+            return;
+        }
+        if (!launchDate.equals(today)) {
+            launchClueLabel.setText("Launch date is in the " + (launchDate.isBefore(today) ? "past" : "future")
+                    + ". The launch window is today: enter today's date (dd.MM.yyyy).");
+            markInvalid(launchDateField);
+            return;
+        }
+        launchDateField.setDisable(true);
         launchButton.setDisable(true);
-        missionStatusLabel.setText("MISSION COMPLETE — Beacon launched by " + callSign + ", synced with lander " + landerId);
+        launchClueLabel.setText("Launch date accepted.");
+        tick(launchClueLabel);
+        missionStatusLabel.setText("MISSION COMPLETE — Beacon launched by " + callSign + " at "
+                + LocalTime.now().truncatedTo(ChronoUnit.SECONDS) + " on " + today.format(LAUNCH_DATE)
+                + ", synced with lander " + landerId);
+        tick(missionStatusLabel);
     }
 
+
+    /**
+     * Shows a green tick in front of a success message; the garbled status line of {@code hostile} gets none until
+     * MISSION COMPLETE.
+     */
+    private void tick(Label label) {
+        if (label == missionStatusLabel && statusLineGarbled && !label.getText().startsWith("MISSION COMPLETE")) {
+            return;
+        }
+        SVGPath tick = new SVGPath();
+        tick.setContent("M1 7 L5 11 L13 2");
+        tick.getStyleClass().add("success-tick");
+        label.setGraphic(tick);
+    }
+
+    /**
+     * Marks a field red until its text changes.
+     */
+    private static void markInvalid(TextField field) {
+        if (!field.getStyleClass().contains("invalid")) {
+            field.getStyleClass().add("invalid");
+        }
+    }
 
     /**
      * Counts every action the game receives, accepted or rejected: button presses and module drops on a bay. Typing
@@ -450,6 +535,7 @@ public class BeaconGameController {
             accessCodeField.setDisable(false);
             verifyCodeButton.setDisable(false);
             missionStatusLabel.setText("Power restored. Calculate and verify the access code.");
+            tick(missionStatusLabel);
         } else {
             missionStatusLabel.setText("Power changed. Reach exactly 10 power units.");
         }
@@ -489,10 +575,13 @@ public class BeaconGameController {
 
         if (alignedModules.size() == 3) {
             alignmentStatusLabel.setText("Signal alignment complete: 3 / 3 modules connected.");
+            tick(alignmentStatusLabel);
             onAlignmentComplete();
         } else {
             alignmentStatusLabel.setText("Signal modules connected: " + alignedModules.size() + " / 3.");
+            tick(alignmentStatusLabel);
             missionStatusLabel.setText("Module accepted. Continue signal alignment.");
+            tick(missionStatusLabel);
         }
         return true;
     }

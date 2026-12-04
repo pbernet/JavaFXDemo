@@ -21,3 +21,19 @@
     -fx-border-color: #278c3f;
     -fx-border-width: 2;
 }
+
+/* A field with a rejected value, until it is edited */
+.text-field.invalid {
+    -fx-background-color: #d32f2f, #fff3f3;
+    -fx-background-insets: 0, 2;
+    -fx-background-radius: 3, 2;
+}
+
+/* Green tick in front of a success message */
+.success-tick {
+    -fx-fill: transparent;
+    -fx-stroke: #278c3f;
+    -fx-stroke-width: 2.5;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}

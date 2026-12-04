@@ -90,7 +90,8 @@ public final class FxMcpServer {
         McpServer.sync(transport)
                 .serverInfo("fx-mcp-" + applicationName, "1.0")
                 .instructions("Drives the JavaFX application " + applicationName + ". Start with fx_snapshot, "
-                        + "address controls by their fx:id, check fx_snapshot or fx_screenshot after each action.")
+                        + "address controls by their fx:id, check fx_snapshot or fx_screenshot after each action. "
+                        + "styleClass in fx_snapshot shows application states such as invalid.")
                 .capabilities(ServerCapabilities.builder().tools(true).build())
                 .tools(
                         tool("fx_snapshot", "Controls with their fx:id, type, text and state, plus open windows "
@@ -99,6 +100,12 @@ public final class FxMcpServer {
                                         + "control, a window title or a dialog, e.g. after an action that takes time. "
                                         + "Returns fx_snapshot", Map.of("text", Map.of("type", "string")),
                                 arguments -> waitFor((String) arguments.get("text"))),
+                        tool("fx_wait_for_style", "Wait up to " + WAIT_TIMEOUT_SECONDS + "s until a control or its "
+                                        + "graphic has a style class, e.g. invalid on a rejected field or "
+                                        + "success-tick on a message. Returns fx_snapshot",
+                                Map.of("id", ID_SCHEMA, "styleClass", Map.of("type", "string")),
+                                arguments -> waitForStyle((String) arguments.get("id"),
+                                        (String) arguments.get("styleClass"))),
                         tool("fx_screenshot", "PNG screenshot of the most recently opened window, e.g. an open dialog",
                                 Map.of(),
                                 arguments -> screenshot()),
@@ -173,6 +180,20 @@ public final class FxMcpServer {
         while (!onFx(() -> visibleTexts().stream().anyMatch(visible -> visible.contains(text)))) {
             if (System.currentTimeMillis() > deadline) {
                 throw new IllegalStateException("\"" + text + "\" did not appear within " + WAIT_TIMEOUT_SECONDS + "s");
+            }
+            sleep(100);
+        }
+        return text(onFx(this::snapshot));
+    }
+
+    private CallToolResult waitForStyle(String id, String styleClass) {
+        long deadline = System.currentTimeMillis() + WAIT_TIMEOUT_SECONDS * 1000L;
+        while (!onFx(() -> showingNodes().stream().filter(node -> id.equals(node.getId()))
+                .anyMatch(node -> styleClasses(node).contains(styleClass)
+                        || graphicStyleClasses(node).contains(styleClass)))) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new IllegalStateException(id + " did not get style class " + styleClass + " within "
+                        + WAIT_TIMEOUT_SECONDS + "s");
             }
             sleep(100);
         }
@@ -320,7 +341,43 @@ public final class FxMcpServer {
         if (node instanceof ButtonBase button && ButtonBar.getButtonData(button) != null) {
             json.append(",\"buttonData\":").append(quote(ButtonBar.getButtonData(button).name()));
         }
+        // only classes the application added, such as invalid, not the ones every control has (button, label, ...)
+        if (!styleClasses(node).isEmpty()) {
+            json.append(",\"styleClass\":").append(quoteAll(styleClasses(node)));
+        }
+        if (!graphicStyleClasses(node).isEmpty()) {
+            json.append(",\"graphicStyleClass\":").append(quoteAll(graphicStyleClasses(node)));
+        }
         return json.append('}').toString();
+    }
+
+    private static final Map<Class<?>, List<String>> DEFAULT_STYLE_CLASSES = new HashMap<>();
+
+    // Must run on the FX thread: it creates a JavaFX node of the same type to learn its default classes; application
+    // classes are not created, since their constructors may have side effects, so all their classes are reported
+    private static List<String> styleClasses(Node node) {
+        List<String> defaults = DEFAULT_STYLE_CLASSES.computeIfAbsent(node.getClass(), type -> {
+            if (!type.getName().startsWith("javafx.")) {
+                return List.of();
+            }
+            try {
+                return List.copyOf(((Node) type.getConstructor().newInstance()).getStyleClass());
+            } catch (ReflectiveOperationException exception) {
+                return List.of();
+            }
+        });
+        return node.getStyleClass().stream().filter(styleClass -> !defaults.contains(styleClass)).toList();
+    }
+
+    private static List<String> graphicStyleClasses(Node node) {
+        return node instanceof Labeled labeled && labeled.getGraphic() != null
+                ? styleClasses(labeled.getGraphic()) : List.of();
+    }
+
+    private static String quoteAll(List<String> values) {
+        StringJoiner json = new StringJoiner(",", "[", "]");
+        values.forEach(value -> json.add(quote(value)));
+        return json.toString();
     }
 
     private CallToolResult screenshot() {
