@@ -21,8 +21,9 @@ and eyes for JavaFX, similar to what Playwright MCP does for a browser.
    the mission"), nothing else; it does not warn about the faults.
 3. Watch it work: the mission window opens and the mouse moves by itself (nothing is visible in headless mode).
 4. Read the report `.reports/<NAME>_log_run_<x>.md` (`<NAME>` is the call sign or the agent's name), written from
-   [`LOG_TEMPLATE.md`](LOG_TEMPLATE.md): result, metrics (duration, tool calls, wrong attempts, waits), a walkthrough
-   with the UI feedback quoted, the faults met and how they were handled, and the proof screenshot next to it.
+   [`LOG_TEMPLATE.md`](LOG_TEMPLATE.md): result, metrics (duration, tool calls, game interactions, wrong attempts,
+   waits), a walkthrough with the UI feedback quoted, the faults met and how they were handled, and the proof
+   screenshot next to it.
 
 ### The lunar mission
 
@@ -175,11 +176,16 @@ must run in the project root:
   in System Settings → Privacy & Security; on Linux use an X11 session (Wayland blocks synthetic input). Windows needs
   nothing.
 
-| JavaFX           | Headless option                                        | Status                                                                                                               |
-|------------------|--------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
-| 23 (used here)   | Monocle 21.0.2                                         | Works                                                                                                                |
-| 25 LTS (JDK 23+) | Monocle 21.0.2                                         | Works, tested with 25.0.5.1 on JDK 24 (`-Djavafx.version=25.0.5.1`); JavaFX 25 has no built-in headless platform yet |
-| 26+ (JDK 24+)    | Built-in `-Dglass.platform=Headless`, replaces Monocle | Not used by `FxMcpServer` yet                                                                                        |
+| JavaFX           | Headless option                      | Status                                                                                                                                                       |
+|------------------|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 23 (used here)   | Monocle 21.0.2                       | Works                                                                                                                                                        |
+| 25 LTS (JDK 23+) | Monocle 21.0.2                       | Works, tested with 25.0.5.1 on JDK 24 (`-Djavafx.version=25.0.5.1`); JavaFX 25 has no built-in headless platform yet                                         |
+| 26+ (JDK 24+)    | Monocle 21.0.2                       | Works, tested with 26.0.2 on JDK 25                                                                                                                          |
+| 26+ (JDK 24+)    | Built-in `-Dglass.platform=Headless` | Not usable here: clicks, typing and screenshots work, but drag and drop throws `UnsupportedOperationException` (tested 26.0.2 and 27.0.1.1), so Step 4 fails |
 
-Monocle's last release is 21.0.2 (2024) and it uses JavaFX internals, so re-test it after each JavaFX upgrade. Once a
-JavaFX 25 update contains Gluon's announced backport of the built-in headless platform, switch to it there as well.
+Monocle's last release is 21.0.2 (2024) and it uses JavaFX internals, so re-test it after each JavaFX upgrade; the
+`--add-exports` in the `fx-mcp` execution of [`pom.xml`](pom.xml) grant it that access on the module path. Once a
+JavaFX 25 update contains the built-in headless platform (Gluon
+[plans to backport it to LTS releases](https://gluonhq.com/news/introducing-the-headless-platform-for-javafx)), and
+that platform supports drag and drop, switch to it there as well. See [`Plan_Upgrade.md`](Plan_Upgrade.md) for moving
+to Java 25.

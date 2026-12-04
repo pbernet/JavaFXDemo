@@ -78,7 +78,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.15.0</version>
+                <version>3.16.0</version>
                 <configuration>
                     <source>21</source>
                     <target>21</target>
@@ -106,11 +106,11 @@
             </plugin>
             <plugin>
                 <!-- MCP server for coding agents, see README:
-                     mvnw -q compile exec:exec@fx-mcp [-Dapp=HttpStatusApplication] [-Dheadless=true]
+                     mvnw -q compile exec:exec@fx-mcp [-Dapp=BeaconGameApplication] [-Dheadless=true]
                      [-Dlander.profile=calm|flaky|hostile] -->
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.5.0</version>
+                <version>3.8.0</version>
                 <executions>
                     <execution>
                         <id>fx-mcp</id>
@@ -118,9 +118,26 @@
                             <executable>java</executable>
                             <arguments>
                                 <argument>-Dlander.profile=${lander.profile}</argument>
-                                <argument>-classpath</argument>
-                                <classpath/>
-                                <argument>com.example.javafxdemo.FxMcpServer</argument>
+                                <argument>--module-path</argument>
+                                <modulepath/>
+                                <!-- the MCP SDK's dependencies (such as slf4j) and Monocle are not required by
+                                     module-info, so resolve the whole module path -->
+                                <argument>--add-modules</argument>
+                                <argument>ALL-MODULE-PATH</argument>
+                                <!-- JavaFX internals used by FxMcpServer (glass platform name), TestFX and
+                                     Monocle (headless) -->
+                                <argument>--add-exports=javafx.graphics/com.sun.glass.ui=com.example.javafxdemo
+                                </argument>
+                                <argument>--add-exports=javafx.graphics/com.sun.javafx.application=org.testfx</argument>
+                                <argument>--add-opens=javafx.graphics/com.sun.glass.ui=org.testfx</argument>
+                                <argument>--add-exports=javafx.graphics/com.sun.glass.ui=org.testfx.monocle</argument>
+                                <argument>--add-exports=javafx.graphics/com.sun.glass.ui.delegate=org.testfx.monocle
+                                </argument>
+                                <argument>--add-exports=javafx.graphics/com.sun.javafx.util=org.testfx.monocle
+                                </argument>
+                                <argument>--add-exports=javafx.base/com.sun.javafx.logging=org.testfx.monocle</argument>
+                                <argument>--module</argument>
+                                <argument>com.example.javafxdemo/com.example.javafxdemo.FxMcpServer</argument>
                                 <argument>--headless=${headless}</argument>
                                 <argument>${app}</argument>
                             </arguments>

@@ -41,6 +41,8 @@ public class BeaconGameController {
     @FXML
     private Label missionStatusLabel;
     @FXML
+    private Label interactionCountLabel;
+    @FXML
     private Button addTwoButton;
     @FXML
     private Button addThreeButton;
@@ -93,6 +95,7 @@ public class BeaconGameController {
     private TextArea linkLog;
 
     private String callSign;
+    private int interactionCount;
     private int power;
     private final Set<String> alignedModules = new HashSet<>();
     private LunarLinkClient lander;
@@ -141,6 +144,7 @@ public class BeaconGameController {
 
     @FXML
     private void connect() {
+        countInteraction();
         connectButton.setDisable(true);
         request("GET /lander/link", lander.get("/lander/link"), reply -> {
             if (reply.status() == 200) {
@@ -171,6 +175,7 @@ public class BeaconGameController {
 
     @FXML
     private void refreshTelemetry() {
+        countInteraction();
         refreshTelemetryButton.setDisable(true);
         request("GET /lander/telemetry", lander.get("/lander/telemetry"), reply -> {
             refreshTelemetryButton.setDisable(false);
@@ -203,6 +208,7 @@ public class BeaconGameController {
 
     @FXML
     private void handover() {
+        countInteraction();
         String commandId = "CMD-" + ++commandCount;
         handoverButton.setDisable(true);
         request("POST /lander/commands/" + commandId,
@@ -241,6 +247,7 @@ public class BeaconGameController {
 
     @FXML
     private void checkStatus() {
+        countInteraction();
         checkStatusButton.setDisable(true);
         request("GET /lander/commands/" + unknownCommand, lander.get("/lander/commands/" + unknownCommand), reply -> {
             if (reply.field("status").equals("EXECUTED")) {
@@ -355,6 +362,7 @@ public class BeaconGameController {
 
     @FXML
     private void registerCallSign() {
+        countInteraction();
         String enteredCallSign = callSignField.getText().trim();
         if (enteredCallSign.isEmpty()) {
             missionStatusLabel.setText("A call sign is required before the console can be used.");
@@ -370,21 +378,25 @@ public class BeaconGameController {
 
     @FXML
     private void addTwoPower() {
+        countInteraction();
         changePower(power + 2);
     }
 
     @FXML
     private void addThreePower() {
+        countInteraction();
         changePower(power + 3);
     }
 
     @FXML
     private void doublePower() {
+        countInteraction();
         changePower(power * 2);
     }
 
     @FXML
     private void resetPower() {
+        countInteraction();
         power = 0;
         updatePowerLabel();
         missionStatusLabel.setText("Power reset. Restore the beacon to exactly 10 power units.");
@@ -392,6 +404,7 @@ public class BeaconGameController {
 
     @FXML
     private void verifyCode() {
+        countInteraction();
         int expectedCode = POWER_TARGET * 4 + callSign.length();
         if (accessCodeField.getText().trim().equals(Integer.toString(expectedCode))) {
             accessCodeField.setDisable(true);
@@ -408,10 +421,20 @@ public class BeaconGameController {
 
     @FXML
     private void launchBeacon() {
+        countInteraction();
         launchButton.setDisable(true);
         missionStatusLabel.setText("MISSION COMPLETE — Beacon launched by " + callSign + ", synced with lander " + landerId);
     }
 
+
+    /**
+     * Counts every action the game receives, accepted or rejected: button presses and module drops on a bay. Typing
+     * is not counted, so humans typing key by key and agents setting a whole field compare fairly. Launch is the last
+     * enabled control, so the count is final at MISSION COMPLETE.
+     */
+    private void countInteraction() {
+        interactionCountLabel.setText("Interactions: " + ++interactionCount);
+    }
 
     private void changePower(int newPower) {
         if (newPower > POWER_TARGET) {
@@ -444,6 +467,7 @@ public class BeaconGameController {
     }
 
     private boolean alignModule(String module, String expectedModule, Label bay) {
+        countInteraction();
         if (!module.equals(expectedModule)) {
             alignmentStatusLabel.setText(module + " rejected by " + bay.getText() + ". Re-read the ordering clue.");
             missionStatusLabel.setText("Signal mismatch. Try a different module and bay.");

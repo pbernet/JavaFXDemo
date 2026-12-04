@@ -91,6 +91,10 @@
 
     <Button fx:id="launchButton" text="Launch Beacon" disable="true" onAction="#launchBeacon"
             maxWidth="Infinity"/>
-    <Label fx:id="missionStatusLabel" text="Enter a call sign to begin." wrapText="true"
-           style="-fx-font-weight: bold; -fx-font-size: 14;"/>
+    <HBox spacing="16" alignment="CENTER_LEFT">
+        <Label fx:id="missionStatusLabel" text="Enter a call sign to begin." wrapText="true" maxWidth="Infinity"
+               HBox.hgrow="ALWAYS" style="-fx-font-weight: bold; -fx-font-size: 14;"/>
+        <Label fx:id="interactionCountLabel" text="Interactions: 0" minWidth="-Infinity"
+               style="-fx-font-size: 14;"/>
+    </HBox>
 </VBox>

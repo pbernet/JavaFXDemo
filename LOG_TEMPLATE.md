@@ -22,6 +22,7 @@ Fill in every section; write "None" instead of deleting one. Remove these commen
 | Start / end time | <HH:MM:SS – HH:MM:SS>                                                                     |
 | Duration         | <mm:ss, from the first to the last tool call>                                             |
 | Tool calls       | <total> (<tool>: <count>, ...)                                                            |
+| Interactions     | <"Interactions: n" at the right end of the status bar at MISSION COMPLETE, the number n>  |
 | Wrong attempts   | <number of actions the UI rejected or that had to be undone, e.g. a wrong code>           |
 | Tool errors      | <number of tool calls that returned an error>                                             |
 | Waits            | <number of waits for the application, e.g. fx_wait_for on a countdown, and total seconds> |
