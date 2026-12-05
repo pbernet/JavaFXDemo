@@ -1,0 +1,16 @@
+<component name="ProjectRunConfigurationManager">
+  <!-- ReplayTest on the class path, like surefire's useModulePath=false (IntelliJ ignores that setting, IDEA-290669):
+       on the module path JUnit cannot reach the test class and Monocle lacks its add-exports -->
+  <configuration default="false" name="Replay trails" type="JUnit" factoryName="JUnit">
+    <module name="JavaFXDemo" />
+    <option name="PACKAGE_NAME" value="com.example.javafxdemo" />
+    <option name="MAIN_CLASS_NAME" value="com.example.javafxdemo.ReplayTest" />
+    <option name="METHOD_NAME" value="" />
+    <option name="TEST_OBJECT" value="class" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <useClassPathOnly />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

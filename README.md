@@ -107,17 +107,22 @@ flowchart LR
     T -- "-Dheadless=false" --> W["Real window<br/>on the desktop"]
 ```
 
-| Tool                     | Does                                                                                                                                           |
-|--------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `fx_snapshot`            | Controls (by `fx:id`) with type, text, state and the style classes the application added (e.g. `invalid`), plus open windows and their buttons |
-| `fx_wait_for`            | Wait up to 30 s until a text appears in a control, window title or dialog, then return the snapshot                                            |
-| `fx_wait_for_style`      | Wait up to 30 s until a control or its graphic has a style class, e.g. `invalid` or `success-tick`                                             |
-| `fx_screenshot`          | PNG of the most recently opened window, e.g. an open dialog                                                                                    |
-| `fx_click`               | Click a control                                                                                                                                |
-| `fx_set_text`            | Replace the text of a text field by typing                                                                                                     |
-| `fx_drag`                | Drag a control and drop it on another                                                                                                          |
-| `fx_click_dialog_button` | Click a dialog button by `ButtonBar.ButtonData`, e.g. `OK_DONE`, `CANCEL_CLOSE`                                                                |
-| `fx_close`               | Close the application                                                                                                                          |
+| Tool                     | Does                                                                                                                                            |
+|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| `fx_snapshot`            | Controls (by `fx:id`) with type, text, state and the style classes the application added (e.g. `invalid`), plus open windows and their buttons  |
+| `fx_wait_for`            | Wait up to 30 s until a text appears in a control, window title or dialog, then return the snapshot                                             |
+| `fx_wait_for_count`      | Like `fx_wait_for`, until a text occurs at least n times, e.g. the second identical error in a log                                              |
+| `fx_wait_for_style`      | Wait up to 30 s until a control or its graphic has a style class, e.g. `invalid` or `success-tick`                                              |
+| `fx_screenshot`          | PNG of the most recently opened window, e.g. an open dialog                                                                                     |
+| `fx_click`               | Click a control                                                                                                                                 |
+| `fx_set_text`            | Replace the text of a text field by typing                                                                                                      |
+| `fx_drag`                | Drag a control and drop it on another                                                                                                           |
+| `fx_click_dialog_button` | Click a dialog button by `ButtonBar.ButtonData`, e.g. `OK_DONE`, `CANCEL_CLOSE`                                                                 |
+| `fx_replay`              | Replay a saved trail (`.trails/<App>/<profile>.jsonl`) without the model; stops at the first failing step, see [Plan_replay.md](Plan_replay.md) |
+| `fx_close`               | Close the application                                                                                                                           |
+
+Every successful action and wait is recorded to `target/trails/<app>-last-run.jsonl` (`-Dfx.trail=<path>`, empty to turn
+it off). `./mvnw test` runs `ReplayTest`, which replays every trail in `.trails/` headless, without an agent.
 
 Defaults come from the `pom.xml` properties `app` (`BeaconGameApplication`), `headless`, `lander.profile` and
 `lander.seed`; override them with `-Dapp=...` (any `Application` class), `-Dheadless=...`, `-Dlander.profile=...` or

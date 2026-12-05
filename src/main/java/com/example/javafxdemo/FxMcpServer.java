@@ -1,6 +1,7 @@
 package com.example.javafxdemo;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
@@ -23,10 +24,20 @@ import org.testfx.api.FxToolkit;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Lets a coding agent drive a JavaFX application over MCP (stdio), like Playwright MCP does for browsers.
@@ -41,6 +52,15 @@ public final class FxMcpServer {
     private static final int FX_TIMEOUT_SECONDS = 10;
     private static final int WAIT_TIMEOUT_SECONDS = 30;
     private static final Map<String, Object> ID_SCHEMA = Map.of("type", "string", "description", "fx:id of the control");
+    private static final McpJsonMapper JSON = McpJsonDefaults.getMapper();
+    // Tool calls a trail consists of: actions and the waits that check their effect, not reads such as fx_snapshot
+    private static final Set<String> TRAIL_STEPS = Set.of("fx_click", "fx_set_text", "fx_drag",
+            "fx_click_dialog_button", "fx_wait_for", "fx_wait_for_count", "fx_wait_for_style");
+    // ${windowCode}, ${windowCode+10}, ${today:dd.MM.yyyy}, ${today+2:dd.MM.yyyy}
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{(\\w+)(?:([+-])(\\d+))?(?::([^}]+))?}");
+
+    // -Dfx.trail=<path>: the recorder appends every successful trail step of this run there
+    private static Path trailLog;
 
     // MCP clients start every registered server up front: launch the application on the first tool call instead,
     // so only the application a prompt actually uses opens a window
@@ -60,46 +80,71 @@ public final class FxMcpServer {
         if (arguments.isEmpty()) {
             throw new IllegalArgumentException("Usage: FxMcpServer [--headless[=true|false]] <ApplicationClass> [args...]");
         }
-        String className = arguments.removeFirst();
-        Class<? extends Application> applicationClass = Class
-                .forName(className.contains(".") ? className : "com.example.javafxdemo." + className)
-                .asSubclass(Application.class);
+        Class<? extends Application> applicationClass = applicationClass(arguments.removeFirst());
 
         System.setProperty("testfx.robot", "glass");
         if (headless) {
-            System.setProperty("testfx.headless", "true");
-            System.setProperty("glass.platform", "Monocle");
-            System.setProperty("monocle.platform", "Headless");
-            System.setProperty("prism.order", "sw");
+            useHeadless();
+        }
+        String trail = System.getProperty("fx.trail", "");
+        if (!trail.isBlank()) {
+            trailLog = Path.of(trail);
+            Files.createDirectories(trailLog.toAbsolutePath().getParent());
         }
         launcher = () -> {
-            FxToolkit.registerPrimaryStage(); // starts JavaFX; TestFX makes this stage UNDECORATED
-            FxToolkit.registerStage(Stage::new); // so give the application a decorated stage, as a normal launch does
-            FxToolkit.setupApplication(applicationClass, arguments.toArray(String[]::new));
-            System.err.println("FxMcpServer: " + applicationClass.getSimpleName() + " running on "
-                    + onFx(() -> Class.forName("com.sun.glass.ui.Application").getMethod("GetApplication")
-                    .invoke(null).getClass().getSimpleName()));
+            launch(applicationClass, arguments.toArray(String[]::new));
             return null;
         };
 
-        new FxMcpServer().serve(protocolOut, applicationClass.getSimpleName());
+        new FxMcpServer(applicationClass.getSimpleName()).serve(protocolOut);
     }
 
-    private void serve(PrintStream protocolOut, String applicationName) {
-        var transport = new StdioServerTransportProvider(McpJsonDefaults.getMapper(), System.in, protocolOut);
-        McpServer.sync(transport)
-                .serverInfo("fx-mcp-" + applicationName, "1.0")
-                .instructions("Drives the JavaFX application " + applicationName + ". Start with fx_snapshot, "
-                        + "address controls by their fx:id, check fx_snapshot or fx_screenshot after each action. "
-                        + "styleClass in fx_snapshot shows application states such as invalid.")
-                .capabilities(ServerCapabilities.builder().tools(true).build())
-                .tools(
+    static Class<? extends Application> applicationClass(String className) throws ClassNotFoundException {
+        return Class.forName(className.contains(".") ? className : "com.example.javafxdemo." + className)
+                .asSubclass(Application.class);
+    }
+
+    static void useHeadless() {
+        System.setProperty("testfx.headless", "true");
+        System.setProperty("glass.platform", "Monocle");
+        System.setProperty("monocle.platform", "Headless");
+        System.setProperty("prism.order", "sw");
+    }
+
+    /**
+     * Starts JavaFX on the first call and the application on every call; also used by ReplayTest.
+     */
+    static Application launch(Class<? extends Application> applicationClass, String[] args) throws Exception {
+        FxToolkit.registerPrimaryStage(); // starts JavaFX; TestFX makes this stage UNDECORATED
+        FxToolkit.registerStage(Stage::new); // so give the application a decorated stage, as a normal launch does
+        Application application = FxToolkit.setupApplication(applicationClass, args);
+        System.err.println("FxMcpServer: " + applicationClass.getSimpleName() + " running on "
+                + onFx(() -> Class.forName("com.sun.glass.ui.Application").getMethod("GetApplication")
+                .invoke(null).getClass().getSimpleName()));
+        return application;
+    }
+
+    private final String applicationName;
+    private final Path defaultTrail;
+    private final Map<String, Function<Map<String, Object>, CallToolResult>> actions = new HashMap<>();
+    private final List<SyncToolSpecification> tools;
+
+    FxMcpServer(String applicationName) {
+        this.applicationName = applicationName;
+        // a trail belongs to an application and, for the beacon game, a lander profile
+        defaultTrail = Path.of(".trails", applicationName, System.getProperty("lander.profile", "default") + ".jsonl");
+        tools = List.of(
                         tool("fx_snapshot", "Controls with their fx:id, type, text and state, plus open windows "
                                 + "with their buttons", Map.of(), arguments -> text(onFx(this::snapshot))),
                         tool("fx_wait_for", "Wait up to " + WAIT_TIMEOUT_SECONDS + "s until a text appears in a "
                                         + "control, a window title or a dialog, e.g. after an action that takes time. "
                                         + "Returns fx_snapshot", Map.of("text", Map.of("type", "string")),
-                                arguments -> waitFor((String) arguments.get("text"))),
+                                arguments -> waitFor((String) arguments.get("text"), 1)),
+                tool("fx_wait_for_count", "Like fx_wait_for, but waits until the text occurs at least count "
+                                + "times, e.g. the second identical error in a log. Returns fx_snapshot",
+                        Map.of("text", Map.of("type", "string"), "count", Map.of("type", "integer")),
+                        arguments -> waitFor((String) arguments.get("text"),
+                                ((Number) arguments.get("count")).intValue())),
                         tool("fx_wait_for_style", "Wait up to " + WAIT_TIMEOUT_SECONDS + "s until a control or its "
                                         + "graphic has a style class, e.g. invalid on a rejected field or "
                                         + "success-tick on a message. Returns fx_snapshot",
@@ -121,12 +166,34 @@ public final class FxMcpServer {
                                         + "e.g. OK_DONE or CANCEL_CLOSE (dialog buttons have no fx:id)",
                                 Map.of("buttonData", Map.of("type", "string")),
                                 arguments -> click(dialogButton((String) arguments.get("buttonData")))),
-                        tool("fx_close", "Close the application and stop this server", Map.of(), arguments -> close()))
+                tool("fx_replay", "Replay a saved trail without thinking: runs its steps (fx tool calls, "
+                                + "capture steps, ${variable} and ${today:dd.MM.yyyy} placeholders) and stops "
+                                + "at the first step that fails. Returns PASSED, or the failing step with its "
+                                + "error and fx_snapshot, so you can continue live from there. This server's "
+                                + "trail: " + defaultTrail, Map.of("trail", Map.of("type", "string",
+                                "description", "Path of the trail, e.g. " + defaultTrail)),
+                        arguments -> text(replay(Path.of((String) arguments.get("trail"))).report())),
+                tool("fx_close", "Close the application and stop this server", Map.of(), arguments -> close()));
+    }
+
+    private void serve(PrintStream protocolOut) {
+        var transport = new StdioServerTransportProvider(JSON, System.in, protocolOut);
+        McpServer.sync(transport)
+                .serverInfo("fx-mcp-" + applicationName, "1.0")
+                .instructions("Drives the JavaFX application " + applicationName + ". Start with fx_snapshot, "
+                        + "address controls by their fx:id, check fx_snapshot or fx_screenshot after each action. "
+                        + "styleClass in fx_snapshot shows application states such as invalid. "
+                        + (trailLog != null ? "Successful actions and waits are recorded to " + trailLog
+                        + " (raw log of this run). " : "")
+                        + "If " + defaultTrail + " exists, call fx_replay with it first.")
+                .capabilities(ServerCapabilities.builder().tools(true).build())
+                .tools(tools)
                 .build();
     }
 
-    private static SyncToolSpecification tool(String name, String description, Map<String, Object> properties,
-                                              Function<Map<String, Object>, CallToolResult> action) {
+    private SyncToolSpecification tool(String name, String description, Map<String, Object> properties,
+                                       Function<Map<String, Object>, CallToolResult> action) {
+        actions.put(name, action);
         Map<String, Object> schema = Map.of("type", "object", "properties", properties,
                 "required", List.copyOf(properties.keySet()));
         return SyncToolSpecification.builder()
@@ -136,7 +203,11 @@ public final class FxMcpServer {
                         if (!name.equals("fx_close")) {
                             launchOnce();
                         }
-                        return action.apply(request.arguments());
+                        CallToolResult result = action.apply(request.arguments());
+                        if (TRAIL_STEPS.contains(name)) {
+                            record(name, request.arguments());
+                        }
+                        return result;
                     } catch (Exception exception) {
                         exception.printStackTrace();
                         String message = exception.getMessage() != null ? exception.getMessage() : exception.toString();
@@ -175,15 +246,24 @@ public final class FxMcpServer {
         return text(onFx(() -> "{\"source\":" + describeNode(source) + ",\"target\":" + describeNode(target) + "}"));
     }
 
-    private CallToolResult waitFor(String text) {
+    private CallToolResult waitFor(String text, int count) {
         long deadline = System.currentTimeMillis() + WAIT_TIMEOUT_SECONDS * 1000L;
-        while (!onFx(() -> visibleTexts().stream().anyMatch(visible -> visible.contains(text)))) {
+        while (onFx(() -> visibleTexts().stream().mapToInt(visible -> occurrences(visible, text)).sum()) < count) {
             if (System.currentTimeMillis() > deadline) {
-                throw new IllegalStateException("\"" + text + "\" did not appear within " + WAIT_TIMEOUT_SECONDS + "s");
+                throw new IllegalStateException("\"" + text + "\" did not appear " + (count > 1 ? count + " times " : "")
+                        + "within " + WAIT_TIMEOUT_SECONDS + "s");
             }
             sleep(100);
         }
         return text(onFx(this::snapshot));
+    }
+
+    private static int occurrences(String visible, String text) {
+        int count = 0;
+        for (int index = visible.indexOf(text); index >= 0; index = visible.indexOf(text, index + text.length())) {
+            count++;
+        }
+        return count;
     }
 
     private CallToolResult waitForStyle(String id, String styleClass) {
@@ -208,6 +288,133 @@ public final class FxMcpServer {
         });
         exit.start();
         return text("{\"closing\":true}");
+    }
+
+    // Trails: record once, replay without the model (see Plan_replay.md)
+
+    record ReplayResult(boolean passed, String report) {
+    }
+
+    /**
+     * Runs the trail's steps through the same actions as the tools and stops at the first step that fails.
+     */
+    ReplayResult replay(Path trail) {
+        List<String> steps;
+        try {
+            steps = Files.readAllLines(trail).stream().filter(line -> !line.isBlank()).toList();
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot read trail " + trail, exception);
+        }
+        Map<String, String> variables = new LinkedHashMap<>();
+        long started = System.currentTimeMillis();
+        for (int index = 0; index < steps.size(); index++) {
+            String step = steps.get(index);
+            try {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> parsed = JSON.readValue(step, Map.class);
+                String tool = (String) parsed.get("tool");
+                @SuppressWarnings("unchecked")
+                Map<String, Object> arguments = resolve((Map<String, Object>) parsed.get("args"), variables);
+                if (tool.equals("capture")) {
+                    capture(arguments, variables);
+                } else if (TRAIL_STEPS.contains(tool)) {
+                    awaitUsable(arguments);
+                    actions.get(tool).apply(arguments);
+                } else {
+                    throw new IllegalArgumentException("Not a trail step: " + tool);
+                }
+                record(step); // as written, with its placeholders: the raw log stays replayable after a hand-off
+            } catch (Exception exception) {
+                String snapshot;
+                try {
+                    snapshot = onFx(this::snapshot);
+                } catch (RuntimeException snapshotFailure) {
+                    snapshot = "unavailable: " + snapshotFailure.getMessage();
+                }
+                return new ReplayResult(false, "STOPPED at step " + (index + 1) + " of " + steps.size() + " of "
+                        + trail + ": " + step + "\nError: " + Objects.toString(exception.getMessage(), exception.toString())
+                        + "\nSteps 1 to " + index + " passed. Captured: " + variables
+                        + "\nThe application no longer matches the trail: continue live from this step.\nfx_snapshot: "
+                        + snapshot);
+            }
+        }
+        return new ReplayResult(true, "PASSED: " + steps.size() + " steps of " + trail + " in "
+                + (System.currentTimeMillis() - started) / 1000 + "s. Captured: " + variables);
+    }
+
+    // A wait can pass on the reply's log line a moment before the application enables the next button again; an agent
+    // waits by reading the snapshot, the replay waits here until the step's controls are usable (or times out)
+    private void awaitUsable(Map<String, Object> arguments) {
+        long deadline = System.currentTimeMillis() + WAIT_TIMEOUT_SECONDS * 1000L;
+        for (String key : List.of("id", "source", "target")) {
+            if (arguments.get(key) instanceof String id) {
+                while (onFx(() -> showingNodes().stream().filter(node -> id.equals(node.getId()))
+                        .noneMatch(node -> node.isVisible() && !node.isDisabled()))
+                        && System.currentTimeMillis() < deadline) {
+                    sleep(100);
+                }
+            }
+        }
+    }
+
+    // capture step: {"id":"telemetryLabel","regex":"Window code (\\d+)","as":"windowCode"} keeps group 1 (or the match)
+    private void capture(Map<String, Object> arguments, Map<String, String> variables) {
+        Node node = control(arguments, "id");
+        String text = onFx(() -> node instanceof TextInputControl input ? input.getText()
+                : node instanceof Labeled labeled ? labeled.getText() : null);
+        Matcher matcher = Pattern.compile((String) arguments.get("regex")).matcher(Objects.toString(text, ""));
+        if (!matcher.find()) {
+            throw new IllegalStateException("/" + arguments.get("regex") + "/ not found in " + node.getId() + ": "
+                    + quote(text));
+        }
+        variables.put((String) arguments.get("as"), matcher.groupCount() > 0 ? matcher.group(1) : matcher.group());
+    }
+
+    private static Map<String, Object> resolve(Map<String, Object> arguments, Map<String, String> variables) {
+        Map<String, Object> resolved = new LinkedHashMap<>(arguments);
+        resolved.replaceAll((key, value) -> value instanceof String text
+                ? PLACEHOLDER.matcher(text).replaceAll(match -> Matcher.quoteReplacement(placeholder(match, variables)))
+                : value);
+        return resolved;
+    }
+
+    private static String placeholder(MatchResult match, Map<String, String> variables) {
+        String name = match.group(1);
+        long offset = match.group(3) == null ? 0 : Long.parseLong(match.group(3)) * ("-".equals(match.group(2)) ? -1 : 1);
+        if (name.equals("today")) {
+            String format = match.group(4) != null ? match.group(4) : "yyyy-MM-dd";
+            return LocalDate.now().plusDays(offset).format(DateTimeFormatter.ofPattern(format));
+        }
+        String value = variables.get(name);
+        if (value == null) {
+            throw new IllegalStateException("${" + name + "} has not been captured; add a capture step before it");
+        }
+        return offset == 0 ? value : String.valueOf(Long.parseLong(value) + offset);
+    }
+
+    private static void record(String tool, Map<String, Object> arguments) throws IOException {
+        if (trailLog != null) {
+            Map<String, Object> step = new LinkedHashMap<>();
+            step.put("tool", tool);
+            step.put("args", arguments);
+            record(JSON.writeValueAsString(step));
+        }
+    }
+
+    // One raw log per run: the first step of this server replaces the previous run's log. Not at startup, since MCP
+    // clients restart the server after fx_close, which would erase the log before the agent saves its trail
+    private static boolean recording;
+
+    private static synchronized void record(String step) {
+        if (trailLog != null) {
+            try {
+                Files.writeString(trailLog, step + "\n", StandardOpenOption.CREATE, recording
+                        ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING);
+                recording = true;
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        }
     }
 
     // On a real desktop the robot's click activates the window, which can take a moment
