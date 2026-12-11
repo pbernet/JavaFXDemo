@@ -1,39 +1,260 @@
-.signal-module,
-.signal-bay {
-    -fx-padding: 6 10;
-    -fx-border-color: #8a94a6;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
+/* Mission control: dark space theme */
+.mission {
+    -fx-background-color: linear-gradient(to bottom, #0b1022, #05070f);
+    -fx-font-size: 13;
+    -accent: #4dd0e1;
+    -ok: #5be38a;
 }
 
-.signal-module {
-    -fx-background-color: #e8f0ff;
+.mission .label {
+    -fx-text-fill: #d7deee;
+}
+
+.title {
+    -fx-font-size: 17;
+    -fx-font-weight: bold;
+}
+
+.mission .title {
+    -fx-text-fill: -accent;
+}
+
+.mission .clue {
+    -fx-text-fill: #8f9bb8;
+}
+
+.mission .step-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: #ffffff;
+}
+
+.mission .column-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: #8f9bb8;
+}
+
+.card {
+    -fx-background-color: #10172b;
+    -fx-background-radius: 8;
+    -fx-border-color: #222d4a;
+    -fx-border-radius: 8;
+    -fx-padding: 8 12;
+    -fx-spacing: 6;
+}
+
+/* Step tracker */
+.step-pill {
+    -fx-min-width: 24;
+    -fx-min-height: 24;
+    -fx-alignment: center;
+    -fx-font-weight: bold;
+    -fx-font-size: 12;
+    -fx-background-color: #10172b;
+    -fx-background-radius: 12;
+    -fx-border-color: #2c3858;
+    -fx-border-radius: 12;
+}
+
+.mission .step-pill {
+    -fx-text-fill: #5c6784;
+}
+
+.mission .step-pill.active {
+    -fx-border-color: -accent;
+    -fx-text-fill: -accent;
+    -fx-effect: dropshadow(gaussian, #4dd0e1, 10, 0.3, 0, 0);
+}
+
+.mission .step-pill.done {
+    -fx-background-color: #1d5b3a;
+    -fx-border-color: -ok;
+    -fx-text-fill: #ffffff;
+}
+
+/* Controls */
+.mission .button {
+    -fx-background-color: #1c2a4a;
+    -fx-background-radius: 6;
+    -fx-border-color: #35538a;
+    -fx-border-radius: 6;
+    -fx-text-fill: #e6ecfa;
     -fx-cursor: hand;
 }
 
+.mission .button:hover {
+    -fx-background-color: #24406e;
+    -fx-border-color: -accent;
+}
+
+.mission .button:pressed {
+    -fx-background-color: #2e5590;
+}
+
+.mission .text-field,
+.mission .text-area .content {
+    -fx-background-color: #070b16;
+    -fx-text-fill: #e6ecfa;
+    -fx-prompt-text-fill: #5c6784;
+}
+
+.mission .text-field {
+    -fx-background-radius: 6;
+    -fx-border-color: #2c3858;
+    -fx-border-radius: 6;
+}
+
+.mission .text-field:focused {
+    -fx-border-color: -accent;
+}
+
+.mission .progress-bar .track {
+    -fx-background-color: #070b16;
+    -fx-background-radius: 5;
+}
+
+.mission .progress-bar .bar {
+    -fx-background-color: linear-gradient(to right, #2a8a9a, -accent);
+    -fx-background-insets: 2;
+    -fx-background-radius: 4;
+}
+
+.mission .progress-bar.full .bar {
+    -fx-background-color: linear-gradient(to right, #2f9a5c, -ok);
+}
+
+.mission .progress-bar.overload .bar,
+.mission .progress-bar.overload .track {
+    -fx-background-color: #ef5350;
+}
+
+.mission .link-status {
+    -fx-font-weight: bold;
+}
+
+.mission .telemetry {
+    -fx-text-fill: -accent;
+}
+
+.link-view {
+    -fx-background-color: #03050c;
+    -fx-background-radius: 6;
+}
+
+/* Signal modules and bays */
+.signal-module,
 .signal-bay {
-    -fx-background-color: #f3f4f6;
+    -fx-padding: 5 10;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.signal-module {
+    -fx-background-color: #17305a;
+    -fx-border-color: #3e6fc0;
+    -fx-cursor: hand;
+}
+
+.signal-module:hover {
+    -fx-border-color: -accent;
+    -fx-effect: dropshadow(gaussian, #4dd0e1, 12, 0.35, 0, 0);
+}
+
+.signal-bay {
+    -fx-background-color: #0a1020;
+    -fx-border-color: #3b4766;
     -fx-border-style: dashed;
 }
 
 .signal-bay.drag-over {
-    -fx-background-color: #dff7df;
-    -fx-border-color: #278c3f;
+    -fx-background-color: #143a2a;
+    -fx-border-color: -ok;
     -fx-border-width: 2;
 }
 
+.signal-bay.connected {
+    -fx-background-color: #143a2a;
+    -fx-border-color: -ok;
+    -fx-border-style: solid;
+    -fx-opacity: 1;
+}
+
+/* Launch and status */
+.status-bar {
+    -fx-background-color: #10172b;
+    -fx-background-radius: 8;
+    -fx-padding: 6 12;
+}
+
+.mission .launch-button {
+    -fx-font-weight: bold;
+    -fx-font-size: 14;
+    -fx-background-color: linear-gradient(to bottom, #e0573a, #a8321d);
+    -fx-border-color: #ff8a65;
+}
+
+.mission .launch-button:hover {
+    -fx-effect: dropshadow(gaussian, #ff8a65, 14, 0.4, 0, 0);
+}
+
+.mission .mission-status {
+    -fx-font-weight: bold;
+    -fx-font-size: 14;
+    -fx-text-fill: #ffffff;
+}
+
+.mission .counter {
+    -fx-font-size: 14;
+    -fx-text-fill: #8f9bb8;
+}
+
+.mission .link-log {
+    -fx-font-family: monospace;
+    -fx-font-size: 13;
+    -fx-text-inner-color: #c3cee6;
+    -fx-background-color: #070b16;
+    -fx-background-radius: 6;
+}
+
+.mission .text-area .content {
+    -fx-padding: 4 8;
+}
+
+.mission .scroll-bar {
+    -fx-background-color: #070b16;
+}
+
+.mission .scroll-bar .thumb {
+    -fx-background-color: #2c3858;
+    -fx-background-radius: 4;
+}
+
+.mission .scroll-bar .increment-button,
+.mission .scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+}
+
+.mission .scroll-bar .increment-arrow,
+.mission .scroll-bar .decrement-arrow {
+    -fx-background-color: #5c6784;
+}
+
 /* A field with a rejected value, until it is edited */
-.text-field.invalid {
-    -fx-background-color: #d32f2f, #fff3f3;
-    -fx-background-insets: 0, 2;
-    -fx-background-radius: 3, 2;
+.mission .text-field.invalid {
+    -fx-background-color: #3a141a;
+    -fx-border-color: #ef5350;
+    -fx-border-width: 2;
 }
 
 /* Green tick in front of a success message */
 .success-tick {
     -fx-fill: transparent;
-    -fx-stroke: #278c3f;
+    -fx-stroke: #5be38a;
     -fx-stroke-width: 2.5;
     -fx-stroke-line-cap: round;
     -fx-stroke-line-join: round;
+}
+
+.mission .button:disabled {
+    -fx-background-color: transparent;
+    -fx-border-color: #222d4a;
 }

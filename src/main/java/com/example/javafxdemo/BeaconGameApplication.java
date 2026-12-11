@@ -37,7 +37,7 @@ public class BeaconGameApplication extends Application {
         }
 
         stage.setTitle("BEACON LAUNCH MISSION - profile: " + profile + " - seed: " + seed);
-        stage.setScene(new Scene(root, 1280, 720));
+        stage.setScene(new Scene(root, 1280, 780));
         stage.show();
     }
 
