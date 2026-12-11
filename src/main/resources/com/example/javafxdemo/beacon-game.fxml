@@ -1,106 +1,132 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import com.example.javafxdemo.LinkView?>
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<VBox spacing="9" stylesheets="@beacon-game.css" xmlns:fx="http://javafx.com/fxml"
+<VBox spacing="8" stylesheets="@beacon-game.css" styleClass="mission" xmlns:fx="http://javafx.com/fxml"
       fx:controller="com.example.javafxdemo.BeaconGameController">
     <padding>
-        <Insets top="16" right="16" bottom="16" left="16"/>
+        <Insets top="8" right="16" bottom="10" left="16"/>
     </padding>
 
-    <Label text="BEACON LAUNCH MISSION" style="-fx-font-size: 20; -fx-font-weight: bold;"/>
-    <Label text="Goal: Launch the emergency beacon" wrapText="true"/>
+    <!-- the window title names the mission -->
+    <HBox spacing="16" alignment="CENTER_LEFT">
+        <Label text="Goal: Launch the emergency beacon" styleClass="title"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <!-- one pill per step: active, then done -->
+        <HBox fx:id="stepTracker" spacing="5" alignment="CENTER">
+            <Label text="1" styleClass="step-pill, active"/>
+            <Label text="2" styleClass="step-pill"/>
+            <Label text="3" styleClass="step-pill"/>
+            <Label text="4" styleClass="step-pill"/>
+            <Label text="5" styleClass="step-pill"/>
+        </HBox>
+    </HBox>
 
-    <Separator/>
-    <HBox spacing="24" VBox.vgrow="ALWAYS">
+    <HBox spacing="12" VBox.vgrow="ALWAYS">
         <!-- Steps 1–4 -->
-        <VBox spacing="9" prefWidth="520" HBox.hgrow="ALWAYS">
-            <Label text="Step 1 — Register an operator" style="-fx-font-weight: bold;"/>
-            <HBox spacing="8">
-                <TextField fx:id="callSignField" promptText="Choose a call sign" HBox.hgrow="ALWAYS"/>
-                <Button fx:id="registerButton" text="Register" onAction="#registerCallSign"/>
-            </HBox>
+        <VBox spacing="8" prefWidth="560" HBox.hgrow="ALWAYS">
+            <VBox styleClass="card">
+                <Label text="Step 1 — Register an operator" styleClass="step-title"/>
+                <HBox spacing="8">
+                    <TextField fx:id="callSignField" promptText="Choose a call sign" HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="registerButton" text="Register" onAction="#registerCallSign"/>
+                </HBox>
+            </VBox>
 
-            <Label text="Step 2 — Restore exactly 10 power units" style="-fx-font-weight: bold;"/>
-            <Label fx:id="powerLabel" text="Current power: 0 / 10"/>
-            <HBox spacing="8">
-                <Button fx:id="addTwoButton" text="Add 2" disable="true" onAction="#addTwoPower"/>
-                <Button fx:id="addThreeButton" text="Add 3" disable="true" onAction="#addThreePower"/>
-                <Button fx:id="doubleButton" text="Double" disable="true" onAction="#doublePower"/>
-                <Button fx:id="resetPowerButton" text="Reset" disable="true" onAction="#resetPower"/>
-            </HBox>
+            <VBox styleClass="card">
+                <Label text="Step 2 — Restore exactly 10 power units" styleClass="step-title"/>
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <Button fx:id="addTwoButton" text="Add 2" disable="true" onAction="#addTwoPower"/>
+                    <Button fx:id="addThreeButton" text="Add 3" disable="true" onAction="#addThreePower"/>
+                    <Button fx:id="doubleButton" text="Double" disable="true" onAction="#doublePower"/>
+                    <Button fx:id="resetPowerButton" text="Reset" disable="true" onAction="#resetPower"/>
+                    <ProgressBar fx:id="powerBar" progress="0" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+                    <Label fx:id="powerLabel" text="Current power: 0 / 10" minWidth="-Infinity"/>
+                </HBox>
+            </VBox>
 
-            <Label text="Step 3 — Unlock the launch console" style="-fx-font-weight: bold;"/>
-            <Label fx:id="codeClueLabel" text="Code clue locked until power is restored." wrapText="true"/>
-            <HBox spacing="8">
-                <TextField fx:id="accessCodeField" promptText="Access code" disable="true" HBox.hgrow="ALWAYS"/>
-                <Button fx:id="verifyCodeButton" text="Verify Code" disable="true" onAction="#verifyCode"/>
-            </HBox>
+            <VBox styleClass="card">
+                <Label text="Step 3 — Unlock the launch console" styleClass="step-title"/>
+                <Label fx:id="codeClueLabel" text="Code clue locked until power is restored." wrapText="true"
+                       styleClass="clue"/>
+                <HBox spacing="8">
+                    <TextField fx:id="accessCodeField" promptText="Access code" disable="true" HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="verifyCodeButton" text="Verify Code" disable="true" onAction="#verifyCode"/>
+                </HBox>
+            </VBox>
 
-            <Label text="Step 4 — Align the signal modules" style="-fx-font-weight: bold;"/>
-            <Label fx:id="alignmentClueLabel" text="Signal alignment locked until access is granted."
-                   wrapText="true"/>
-            <HBox spacing="16">
-                <VBox spacing="6" HBox.hgrow="ALWAYS">
-                    <Label text="Signal modules" style="-fx-font-weight: bold;"/>
-                    <Label fx:id="orionModule" text="ORION — frequency 2" disable="true"
-                           maxWidth="Infinity" styleClass="signal-module"/>
-                    <Label fx:id="novaModule" text="NOVA — frequency 8" disable="true"
-                           maxWidth="Infinity" styleClass="signal-module"/>
-                    <Label fx:id="pulseModule" text="PULSE — frequency 5" disable="true"
-                           maxWidth="Infinity" styleClass="signal-module"/>
-                </VBox>
-                <VBox spacing="6" HBox.hgrow="ALWAYS">
-                    <Label text="Receiver bays" style="-fx-font-weight: bold;"/>
-                    <Label fx:id="centerBay" text="Center bay — middle frequency" disable="true"
-                           maxWidth="Infinity" styleClass="signal-bay"/>
-                    <Label fx:id="rearBay" text="Rear bay — highest frequency" disable="true"
-                           maxWidth="Infinity" styleClass="signal-bay"/>
-                    <Label fx:id="forwardBay" text="Forward bay — lowest frequency" disable="true"
-                           maxWidth="Infinity" styleClass="signal-bay"/>
-                </VBox>
-            </HBox>
-            <Label fx:id="alignmentStatusLabel" text="Complete the previous steps to begin alignment."
-                   wrapText="true"/>
+            <VBox styleClass="card" VBox.vgrow="ALWAYS">
+                <Label text="Step 4 — Align the signal modules" styleClass="step-title"/>
+                <Label fx:id="alignmentClueLabel" text="Signal alignment locked until access is granted."
+                       wrapText="true" styleClass="clue"/>
+                <HBox spacing="16">
+                    <VBox spacing="5" HBox.hgrow="ALWAYS">
+                        <Label text="Signal modules" styleClass="column-title"/>
+                        <Label fx:id="orionModule" text="ORION — frequency 2" disable="true"
+                               maxWidth="Infinity" styleClass="signal-module"/>
+                        <Label fx:id="novaModule" text="NOVA — frequency 8" disable="true"
+                               maxWidth="Infinity" styleClass="signal-module"/>
+                        <Label fx:id="pulseModule" text="PULSE — frequency 5" disable="true"
+                               maxWidth="Infinity" styleClass="signal-module"/>
+                    </VBox>
+                    <VBox spacing="5" HBox.hgrow="ALWAYS">
+                        <Label text="Receiver bays" styleClass="column-title"/>
+                        <Label fx:id="centerBay" text="Center bay — middle frequency" disable="true"
+                               maxWidth="Infinity" styleClass="signal-bay"/>
+                        <Label fx:id="rearBay" text="Rear bay — highest frequency" disable="true"
+                               maxWidth="Infinity" styleClass="signal-bay"/>
+                        <Label fx:id="forwardBay" text="Forward bay — lowest frequency" disable="true"
+                               maxWidth="Infinity" styleClass="signal-bay"/>
+                    </VBox>
+                </HBox>
+                <Label fx:id="alignmentStatusLabel" text="Complete the previous steps to begin alignment."
+                       wrapText="true"/>
+            </VBox>
         </VBox>
 
-        <VBox spacing="9" prefWidth="520" HBox.hgrow="ALWAYS">
-            <Label text="Step 5 — Link with the lunar lander" style="-fx-font-weight: bold;"/>
+        <!-- Step 5 -->
+        <VBox styleClass="card" prefWidth="560" HBox.hgrow="ALWAYS">
+            <Label text="Step 5 — Link with the lunar lander" styleClass="step-title"/>
+            <LinkView fx:id="linkView" minHeight="150" VBox.vgrow="ALWAYS"/>
             <Label fx:id="linkClueLabel" text="Lander link locked until the signal modules are aligned."
-                   wrapText="true"/>
+                   wrapText="true" styleClass="clue"/>
             <HBox spacing="8" alignment="CENTER_LEFT">
                 <Button fx:id="connectButton" text="Connect" disable="true" onAction="#connect"/>
-                <Label fx:id="linkStatusLabel" text="Link offline." wrapText="true" style="-fx-font-weight: bold;"/>
+                <Label fx:id="linkStatusLabel" text="Link offline." wrapText="true" styleClass="link-status"/>
             </HBox>
             <HBox spacing="8" alignment="CENTER_LEFT">
                 <Button fx:id="refreshTelemetryButton" text="Refresh Telemetry" disable="true"
                         onAction="#refreshTelemetry"/>
-                <Label fx:id="telemetryLabel" text="No telemetry." wrapText="true"/>
+                <Label fx:id="telemetryLabel" text="No telemetry." wrapText="true" styleClass="telemetry"/>
             </HBox>
             <Label fx:id="syncCodeClueLabel" text="Sync code clue locked until the signal modules are aligned."
-                   wrapText="true"/>
+                   wrapText="true" styleClass="clue"/>
             <HBox spacing="8">
                 <TextField fx:id="dockingCodeField" promptText="Sync code" disable="true" HBox.hgrow="ALWAYS"/>
                 <Button fx:id="handoverButton" text="Sync Beacon" disable="true" onAction="#handover"/>
                 <Button fx:id="checkStatusButton" text="Check Status" disable="true" onAction="#checkStatus"/>
             </HBox>
-            <Label text="Link log"/>
-            <TextArea fx:id="linkLog" editable="false" wrapText="true" VBox.vgrow="ALWAYS"
-                      style="-fx-font-family: monospace; -fx-font-size: 13;"/>
+            <Label fx:id="launchClueLabel" text="Launch locked until the beacon is synced." wrapText="true"
+                   styleClass="clue"/>
+            <HBox spacing="8">
+                <TextField fx:id="launchDateField" promptText="dd.MM.yyyy" disable="true" prefWidth="140"/>
+                <Button fx:id="launchButton" text="Launch Beacon" disable="true" onAction="#launchBeacon"
+                        maxWidth="Infinity" HBox.hgrow="ALWAYS" styleClass="launch-button"/>
+            </HBox>
         </VBox>
     </HBox>
 
-    <HBox spacing="8" alignment="CENTER_LEFT">
-        <Label fx:id="launchClueLabel" text="Launch locked until the beacon is synced." wrapText="true"/>
-        <TextField fx:id="launchDateField" promptText="dd.MM.yyyy" disable="true" prefWidth="140"/>
-        <Button fx:id="launchButton" text="Launch Beacon" disable="true" onAction="#launchBeacon"
-                maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+    <!-- one line per entry, the last five visible, newest at the bottom; scroll for older entries -->
+    <HBox spacing="8" alignment="TOP_LEFT">
+        <Label text="Link log" styleClass="column-title" minWidth="-Infinity"/>
+        <TextArea fx:id="linkLog" editable="false" wrapText="false" prefRowCount="5" HBox.hgrow="ALWAYS"
+                  styleClass="link-log"/>
     </HBox>
-    <HBox spacing="16" alignment="CENTER_LEFT">
+    <HBox spacing="16" alignment="CENTER_LEFT" styleClass="status-bar">
         <Label fx:id="missionStatusLabel" text="Enter a call sign to begin." wrapText="true" maxWidth="Infinity"
-               HBox.hgrow="ALWAYS" style="-fx-font-weight: bold; -fx-font-size: 14;"/>
-        <Label fx:id="interactionCountLabel" text="Interactions: 0" minWidth="-Infinity"
-               style="-fx-font-size: 14;"/>
+               HBox.hgrow="ALWAYS" styleClass="mission-status"/>
+        <Label fx:id="interactionCountLabel" text="Interactions: 0" minWidth="-Infinity" styleClass="counter"/>
     </HBox>
 </VBox>
