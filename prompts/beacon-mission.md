@@ -20,5 +20,5 @@ then close the application with `fx_close`.
   `{"tool":"capture","args":{"id":"telemetryLabel","regex":"Window code (\\d+)","as":"windowCode"}}`, then
   `"${windowCode+10}"` or `"${today:dd.MM.yyyy}"`. Waits never contain changing values such as times.
 
-As a last step write a report to folder .reports using the template [LOG_TEMPLATE.md](LOG_TEMPLATE.md).
+As a last step write a report to folder .reports using the template [LOG_TEMPLATE.md](../LOG_TEMPLATE.md).
 Add the GUI snapshot of the proof that you have completed the mission

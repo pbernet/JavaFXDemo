@@ -1,38 +1,35 @@
 # JavaFXDemo: a coding agent as your test runner
 
 **What if the coding agent you already use could also test your desktop app?** You describe in plain language what to
-test, or only the goal. The agent opens the real JavaFX application, reads the screen, clicks, types and drags, reacts
-to what it sees, and writes a test report with a screenshot as proof. No test code, no selectors to maintain, and the
-application stays unmodified.
+test, or only the [goal](prompts/beacon-mission.md). The agent opens the JavaFX app, reads the screen, clicks, types and
+drags, reacts
+to what it sees, and writes a test report with a screenshot as proof. No test code, no selectors to maintain.
 
-The demo is **`BeaconGameApplication`**, a small JavaFX mission game whose last step depends on a deliberately
+**`BeaconGameApplication`** is a small JavaFX mission game whose last step depends on a deliberately
 unreliable lunar lander reached over HTTP. An MCP server, `fx-mcp`, gives any coding agent (Amp, Claude Code, …) hands
 and eyes for JavaFX, similar to what Playwright MCP does for a browser.
 
-- [How a test run works](#how-a-test-run-works): the run, the lunar mission and its faults
-- [System design](#system-design): `fx-mcp`, the lunar mission's internals, registration and headless mode
+![BeaconGame.png](BeaconGame.png)
+
+- [How a test run works](#how-a-test-run-works)
+- [System design](#system-design)
 
 ## How a test run works
 
 1. Open the project in your coding agent with the `fx-mcp` server registered
    (see [Register in Claude Code](#register-in-claude-code)
-   or [Register in Amp](#register-in-amp-and-other-mcp-clients)).
-2. Tell the agent: `run GOAL_DRIVEN_GAME_TEST_PROMPT.md`. The prompt names the `fx-mcp` server and the goal ("complete
-   the mission"), nothing else; it does not warn about the faults.
-3. Watch it work: the mission window opens and the mouse moves by itself (nothing is visible in headless mode).
-4. Read the report `.reports/<NAME>_log_run_<x>.md` (`<NAME>` is the call sign or the agent's name), written from
-   [`LOG_TEMPLATE.md`](LOG_TEMPLATE.md): result, metrics (duration, tool calls, game interactions, wrong attempts,
-   waits), a walkthrough with the UI feedback quoted, the faults met and how they were handled, and the proof
-   screenshot next to it.
+   or [Register in Amp](#register-in-amp-and-other-mcp-clients))
+2. Enter the prompt: `run prompts/beacon-mission.md`
+3. Watch it work
+4. Read the report `.reports/<NAME>_log_run_<x>.md`, written from [`LOG_TEMPLATE.md`](LOG_TEMPLATE.md): results, metrics
+   and the proof screenshot
 
 ### The lunar mission
 
-Steps 1–4 are puzzles the UI reveals one at a time, each clue appearing only after the previous step is done:
-register a call sign, restore exactly 10 power units, compute an access code, and drag three signal modules into the
-right bays. The agent has to read, reason, act and check the feedback.
+Steps 1–4 are puzzles the UI reveals one at a time, each clue appearing only after the previous step is done.
 
-Step 5 syncs the beacon with the lander. The game never fixes problems by itself; it only shows what happened. The
-agent must connect, read *telemetry* (the lander's current data, including a *window code*), sync with the code *window
+Step 5 syncs the beacon with the lander. The agent must connect, read *telemetry* (the lander's current data, including
+a *window code*), sync with the code *window
 code + 10* **exactly once**, enter today's date as the launch date, and launch.
 
 | What goes wrong                      | Everyday comparison                  | What the screen says                                           | The right reaction                      |
@@ -60,16 +57,7 @@ flowchart TD
     E --> A
 ```
 
-**Mistakes cost time, never the mission.** Every careless reaction gets a clear message and a way back, so it shows up
-as a *wrong attempt* in the report:
-
-| Careless reaction                   | Consequence                                    | Way back                            |
-|-------------------------------------|------------------------------------------------|-------------------------------------|
-| Use the code from old data          | "Sync code expired."                           | Refresh telemetry, use the new code |
-| Enter another day as launch date    | "Launch date is in the past." (or future)      | Enter today's date                  |
-| Connect during the blackout         | "connection refused" in the link log           | Wait for "Contact window open"      |
-| Connect during the rate limit       | The wait starts again                          | Wait for "Rate limit over"          |
-| Send the sync again after a timeout | "Duplicate burn detected: the lander drifted." | Refresh telemetry, sync once        |
+**Mistakes cost time, never the mission.** Every careless reaction gets a clear message and a way back.
 
 **Difficulty.** The faults come in a fixed order, so runs are comparable. The `pom.xml` property `lander.profile` (or
 `-Dlander.profile=...` in the server command) picks the profile, which the window title shows:
@@ -128,32 +116,6 @@ Defaults come from the `pom.xml` properties `app` (`BeaconGameApplication`), `he
 `lander.seed`; override them with `-Dapp=...` (any `Application` class), `-Dheadless=...`, `-Dlander.profile=...` or
 `-Dlander.seed=...` in the server command.
 
-MCP clients start every registered server at startup, so FxMcpServer launches its application only on the first tool
-call; a window opens only for the application a prompt uses. `fx_close` closes the application and stops the server;
-restart it before the next run (`/mcp` → reconnect in Claude Code, reload the MCP servers in Amp).
-
-### The lunar mission's internals
-
-The lander is a real HTTP server on localhost inside the game's JVM, so the game's HTTP client path (timeouts, status
-codes, refused connections) is genuine. Faults are injected by request count, so every run of a profile meets them in
-the same order; the window codes come from the seed.
-
-| File                                                                                                     | Role                                                                                                                                                                                   |
-|----------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`BeaconGameApplication`](src/main/java/com/example/javafxdemo/BeaconGameApplication.java)               | Starts the simulator with the `lander.profile` and `lander.seed`, loads the FXML, sets the window (1280 × 780, profile and seed in the title, garbled status line for `hostile`)       |
-| [`BeaconGameController`](src/main/java/com/example/javafxdemo/BeaconGameController.java)                 | Game logic: steps 1–4, step 5 with the lander, countdowns and link log, launch date check                                                                                              |
-| [`service/LunarLanderSimulator`](src/main/java/com/example/javafxdemo/service/LunarLanderSimulator.java) | The lander (JDK `jdk.httpserver`) with the fault schedules and random window codes; for the blackout it really closes its port and reopens it just before the announced contact window |
-| [`service/LunarLinkClient`](src/main/java/com/example/javafxdemo/service/LunarLinkClient.java)           | One request per button click, 3 s timeout, never retries by itself                                                                                                                     |
-| [`beacon-game.fxml`](src/main/resources/com/example/javafxdemo/beacon-game.fxml)                         | Dark theme with the goal and a step tracker; two columns, steps 1–4 left and step 5 with the 3D view and launch right; the link log (last five lines) and the status line below        |
-| [`LinkView`](src/main/java/com/example/javafxdemo/LinkView.java)                                         | Step 5's 3D view from the beacon to the lander: mirrors the link state the labels show (no text of its own), a packet per request; drawn flat in headless mode, which has no 3D        |
-
-| Request                      | Meaning                                                                                   | Safe to repeat? |
-|------------------------------|-------------------------------------------------------------------------------------------|-----------------|
-| `GET /lander/link`           | Connect; 503 when busy, 429 with `Retry-After` when rate limited                          | Yes             |
-| `GET /lander/telemetry`      | Altitude, fuel, window code, timestamp; 503 with `X-Next-Contact` before a blackout       | Yes             |
-| `POST /lander/commands/{id}` | Sync the beacon (body: sync code); 409 `CODE_EXPIRED`, `INVALID_CODE` or `DUPLICATE_BURN` | **No**          |
-| `GET /lander/commands/{id}`  | `EXECUTED` or `UNKNOWN`                                                                   | Yes             |
-
 ### Register in Claude Code
 
 [`.mcp.json`](.mcp.json) already registers `fx-mcp` at project scope. To create it yourself, run from the project root:
@@ -178,26 +140,3 @@ must run in the project root:
   "args": ["-c", "cd /path/to/JavaFXDemo && exec ./mvnw -q compile exec:exec@fx-mcp"]
 }
 ```
-
-### Headless (Monocle) or visible window
-
-- `-Dheadless=true`: runs on [Monocle](https://github.com/TestFX/Monocle), a JavaFX platform without a screen. Input
-  stays inside the JVM, so it works on CI servers without a display and leaves your mouse alone. Screenshots still work.
-- `-Dheadless=false` (default): opens the real window, and FxRobot moves the real mouse. The OS must allow synthetic
-  input: on macOS grant **Accessibility** permission to the app that starts the agent (e.g. iTerm, Terminal, IntelliJ)
-  in System Settings → Privacy & Security; on Linux use an X11 session (Wayland blocks synthetic input). Windows needs
-  nothing.
-
-| JavaFX           | Headless option                      | Status                                                                                                                                                       |
-|------------------|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 23 (used here)   | Monocle 21.0.2                       | Works                                                                                                                                                        |
-| 25 LTS (JDK 23+) | Monocle 21.0.2                       | Works, tested with 25.0.5.1 on JDK 24 (`-Djavafx.version=25.0.5.1`); JavaFX 25 has no built-in headless platform yet                                         |
-| 26+ (JDK 24+)    | Monocle 21.0.2                       | Works, tested with 26.0.2 on JDK 25                                                                                                                          |
-| 26+ (JDK 24+)    | Built-in `-Dglass.platform=Headless` | Not usable here: clicks, typing and screenshots work, but drag and drop throws `UnsupportedOperationException` (tested 26.0.2 and 27.0.1.1), so Step 4 fails |
-
-Monocle's last release is 21.0.2 (2024) and it uses JavaFX internals, so re-test it after each JavaFX upgrade; the
-`--add-exports` in the `fx-mcp` execution of [`pom.xml`](pom.xml) grant it that access on the module path. Once a
-JavaFX 25 update contains the built-in headless platform (Gluon
-[plans to backport it to LTS releases](https://gluonhq.com/news/introducing-the-headless-platform-for-javafx)), and
-that platform supports drag and drop, switch to it there as well. See [`Plan_Upgrade.md`](Plan_Upgrade.md) for moving
-to Java 25.

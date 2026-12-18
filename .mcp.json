@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "fx-mcp": {
+      "type": "stdio",
+      "command": "./mvnw",
+      "args": [
+        "-q",
+        "compile",
+        "exec:exec@fx-mcp"
+      ],
+      "env": {}
+    },
+    "fx-mcp-http": {
+      "type": "stdio",
+      "command": "./mvnw",
+      "args": [
+        "-q",
+        "compile",
+        "exec:exec@fx-mcp",
+        "-Dapp=HttpStatusApplication"
+      ],
+      "env": {}
+    }
+  }
+}
